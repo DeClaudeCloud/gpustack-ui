@@ -7,6 +7,7 @@ let context: any;
 const tables: any[] = [];
 mock.module('@gpustack/core-ui', {
   namedExports: {
+    AutoTooltip: ({ children }: any) => createElement('span', null, children),
     SectionTitle: ({ children }: any) =>
       createElement('strong', null, children),
     DropdownButtons: ({ items, onSelect }: any) =>
@@ -56,6 +57,8 @@ mock.module(
   }
 );
 const { default: GPUResourcesTab } = await import('../index');
+const { default: ResourceTable } =
+  await import('../../components/resource-table');
 
 const prepare = () => {
   tables.length = 0;
@@ -111,6 +114,21 @@ test('GPU resources use one compact row per authorized physical device without d
   assert.ok(!html.includes('modelMonitoring.liveResourceSnapshot'));
   assert.ok(!html.includes('modelMonitoring.sharedHardware'));
   assert.deepEqual(tables[0].scroll, { x: true });
+  assert.ok(
+    !tables[0].columns.some(
+      (column: any) => column.dataIndex === 'history_available'
+    )
+  );
+});
+
+test('shared resource tables omit the History column', () => {
+  prepare();
+  renderToStaticMarkup(createElement(ResourceTable));
+  assert.ok(
+    !tables[0].columns.some(
+      (column: any) => column.dataIndex === 'history_available'
+    )
+  );
 });
 
 test('compact readings retain real zeroes, missing values and explicit partition chips', () => {
@@ -149,7 +167,7 @@ test('compact device action forwards the exact visible device to the existing Dr
   );
 });
 
-test('an unavailable GPU inventory keeps its scoped state and boolean loading value', () => {
+test('an unavailable GPU inventory keeps its scoped state and clears its busy status', () => {
   prepare();
   context.resources.data = {
     available: false,
@@ -159,6 +177,6 @@ test('an unavailable GPU inventory keeps its scoped state and boolean loading va
   const html = renderToStaticMarkup(createElement(GPUResourcesTab));
   assert.equal(tables.length, 1);
   assert.equal(tables[0].dataSource.length, 0);
-  assert.equal(tables[0].loading, false);
+  assert.ok(html.includes('aria-busy="false"'));
   assert.ok(html.includes('modelMonitoring.state.resource_not_visible'));
 });

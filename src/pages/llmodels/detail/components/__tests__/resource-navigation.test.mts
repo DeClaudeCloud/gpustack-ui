@@ -13,11 +13,18 @@ const passthrough = ({ children }: any) =>
   createElement(Fragment, null, children);
 mock.module('@gpustack/core-ui', {
   namedExports: {
+    AutoTooltip: passthrough,
     CardWrapper: passthrough,
+    CopyButton: () => null,
+    icons: { Permission: null },
     SectionTitle: passthrough,
     TextAttribute: passthrough,
     ThemeTag: passthrough,
     StatusDot: () => null,
+    useBodyScroll: () => ({
+      saveScrollHeight() {},
+      restoreScrollHeight() {}
+    }),
     DropdownButtons: (props: any) => {
       rowActions.push(props);
       return null;
@@ -91,17 +98,21 @@ mock.module(new URL('../metric-chart.tsx', import.meta.url).href, {
 mock.module(new URL('../performance-stats.tsx', import.meta.url).href, {
   defaultExport: () => null
 });
+const metadata = {
+  key: 'overview-metadata',
+  loading: false,
+  stale: false,
+  error: null,
+  data: {
+    clusterName: 'Readable cluster',
+    target: { route_name: 'actual-route' },
+    cacheServices: {}
+  }
+};
 mock.module(
   new URL('../../hooks/use-deployment-metadata.ts', import.meta.url).href,
   {
-    defaultExport: () => ({
-      loading: false,
-      data: {
-        clusterName: 'Readable cluster',
-        target: { route_name: 'actual-route' },
-        cacheServices: {}
-      }
-    })
+    defaultExport: () => metadata
   }
 );
 mock.module(new URL('../deployment-cache-summary.tsx', import.meta.url).href, {
@@ -315,6 +326,7 @@ test('PD overview keeps ingress unavailable and shows separate P input and D out
   );
   assert.ok(html.includes('data-pd-kpi="ingressTTFT"'));
   assert.ok(html.includes('modelMonitoring.pd.ingressUnavailable'));
+  assert.ok(!html.includes('modelMonitoring.viewResources'));
   assert.ok(
     html.indexOf('modelMonitoring.pd.roleInstances') >
       html.indexOf('data-pd-kpi="dWaiting"')
@@ -330,13 +342,45 @@ test('PD overview keeps ingress unavailable and shows separate P input and D out
   );
 });
 
-test('PD overview relies on the page identity while preserving its distinct route', () => {
+test('clicking a PD role link in overview filters the Instances tab to that role', () => {
+  prepare();
+  let scopePatch: any;
+  let nextTab: any;
+  context.changeScope = (patch: any) => (scopePatch = patch);
+  context.setTab = (tab: any) => (nextTab = tab);
+  renderToStaticMarkup(createElement(OverviewTab));
+  const roleCol = tables[0].columns.find(
+    (column: any) => column.dataIndex === 'role'
+  );
+  buttons = [];
+  renderToStaticMarkup(roleCol.render('decode', tables[0].dataSource[1]));
+  buttons[0].onClick();
+  assert.deepEqual(scopePatch, { role: 'decode', instanceIds: [] });
+  assert.equal(nextTab, 'instances');
+});
+
+test('ordinary overview lets users clear inherited instance filters directly', () => {
+  prepare();
+  context.model.data.roles = [];
+  context.scope.instanceIds = [7];
+  let scopePatch: any;
+  context.changeScope = (patch: any) => (scopePatch = patch);
+  renderToStaticMarkup(createElement(OverviewTab));
+  const clearButton = buttons.find(
+    (button) => button['aria-label'] === 'modelMonitoring.clearInstances'
+  );
+  assert.ok(clearButton);
+  clearButton.onClick();
+  assert.deepEqual(scopePatch, { role: 'all', instanceIds: [] });
+});
+
+test('PD overview leaves deployment identity and route to the page header', () => {
   prepare();
   const html = renderToStaticMarkup(createElement(OverviewTab));
-  assert.ok(html.includes('modelMonitoring.deploymentOverview'));
+  assert.ok(!html.includes('modelMonitoring.deploymentOverview'));
   assert.ok(!html.includes('PD model'));
   assert.ok(!html.includes('Readable cluster'));
-  assert.ok(html.includes('actual-route'));
+  assert.ok(!html.includes('actual-route'));
 });
 
 test('a table instance filter does not erase the opposite PD role from overview evidence', () => {
@@ -376,6 +420,7 @@ test('configuration groups actual fields, preserves role parameter inheritance, 
   }
   assert.equal(html.match(/--global-setting=1/g)?.length, 2);
   assert.equal(html.match(/--prefill-setting=2/g)?.length, 1);
+  assert.equal(html.match(/vLLM/g)?.length, 3);
   assert.ok(!html.includes('do-not-display'));
   assert.ok(!html.includes('revision-0007'));
   assert.ok(!html.includes('32,768'));

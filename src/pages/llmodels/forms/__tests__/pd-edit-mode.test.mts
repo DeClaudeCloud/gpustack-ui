@@ -247,11 +247,13 @@ mock.module(
     namedExports: { ProviderValueMap: { Docker: 'Docker' } }
   }
 );
+let spanningPreview = async (): Promise<any> => null;
+const spanningRequests = mock.fn(() => spanningPreview());
 mock.module(new URL('../../apis/index.ts', import.meta.url).href, {
   namedExports: {
     resolvePDMode: resolutionRequests,
     queryPDModes: async () => ({ items: modes }),
-    queryModelSpanningRoles: async () => null
+    queryModelSpanningRoles: spanningRequests
   }
 });
 mock.module(
@@ -323,7 +325,8 @@ dom.window.matchMedia = (media) => ({
 after(() => dom.window.close());
 const { Form } = await import('antd');
 const { FormContext } = await import('../../config/form-context.ts');
-const { createDefaultRoles } = await import('../roles/transform.ts');
+const { createDefaultRoles, rolesSpecToForm } =
+  await import('../roles/transform.ts');
 let context: any;
 mock.module(new URL('../basic.tsx', import.meta.url).href, {
   defaultExport: () => {
@@ -332,6 +335,7 @@ mock.module(new URL('../basic.tsx', import.meta.url).href, {
       'backend',
       'backend_version',
       'cluster_id',
+      'env',
       'replicas',
       'name',
       'source'
@@ -390,7 +394,8 @@ const renderForm = async ({
   roles = savedRoles(),
   workers = [],
   backendVersion = '0.29.0',
-  imageName = null
+  imageName = null,
+  env
 }: {
   mode?: string;
   vendor?: string;
@@ -400,6 +405,7 @@ const renderForm = async ({
   workers?: any[];
   backendVersion?: string | null;
   imageName?: string | null;
+  env?: Record<string, string>;
 } = {}) => {
   getDefaultStore().set(workerListAtom, workers);
   const root = createRoot(dom.window.document.getElementById('root')!);
@@ -413,6 +419,7 @@ const renderForm = async ({
     replicas: 1,
     source: 'local_path',
     name: 'model',
+    env,
     ...(pd
       ? {
           roles,
@@ -520,6 +527,173 @@ for (const action of ['edit', 'create']) {
     }
   });
 }
+
+test('role editors submit overrides without copying deployment environment variables', async () => {
+  const env = { GPUSTACK_SKIP_MODEL_EVALUATION: '1', USER_VARIABLE: 'shared' };
+  const { root, ref, submit } = await renderForm({
+    mode: 'custom',
+    roles: createDefaultRoles(),
+    env
+  });
+  try {
+    assert.deepEqual(
+      ref.current.form.getFieldValue(['roles', 0, 'env']) ?? {},
+      {}
+    );
+    const payload = await submit();
+    assert.deepEqual(payload.env, env);
+    assert.equal(payload.roles[0].env_mode, 'merge');
+    assert.equal(payload.roles[0].env, null);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+test('editing deployment env preserves inheritance until a role overrides it', async () => {
+  const deploymentEnv = {
+    NCCL_SOCKET_IFNAME: 'eth0',
+    GPUSTACK_SKIP_MODEL_EVALUATION: '1'
+  };
+  const { root, ref, submit } = await renderForm({
+    mode: 'vllm-nixl',
+    roles: rolesSpecToForm([
+      { name: 'prefill', replicas: 1, env: null },
+      { name: 'decode', replicas: 1, env: null },
+      { name: 'router', replicas: 1, env: null }
+    ]),
+    env: deploymentEnv
+  });
+  const form = ref.current.form;
+  const updatedEnv = { ...deploymentEnv, NCCL_SOCKET_IFNAME: 'eth1' };
+
+  try {
+    assert.equal(
+      form.getFieldValue(['roles', 0, 'env', 'NIXL_ROLE']),
+      'prefill'
+    );
+    await act(async () => form.setFieldValue('env', updatedEnv));
+
+    const inherited = await submit();
+    assert.deepEqual(inherited.env, updatedEnv);
+    assert.deepEqual(
+      inherited.roles.slice(0, 2).map((role: any) => role.env),
+      [null, null]
+    );
+
+    await act(async () =>
+      form.setFieldValue(['roles', 0, 'env'], {
+        ...form.getFieldValue(['roles', 0, 'env']),
+        NCCL_SOCKET_IFNAME: 'eth2'
+      })
+    );
+    const overridden = await submit();
+    assert.deepEqual(overridden.env, updatedEnv);
+    assert.deepEqual(
+      overridden.roles.slice(0, 2).map((role: any) => role.env),
+      [{ NCCL_SOCKET_IFNAME: 'eth2' }, null]
+    );
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+test('role env mode appears in the env card header and survives hiding', async () => {
+  const { root, ref, submit } = await renderForm({
+    mode: 'custom',
+    roles: createDefaultRoles()
+  });
+  const form = ref.current.form;
+  const options = (mode: string) =>
+    Array.from(
+      dom.window.document.querySelectorAll<HTMLInputElement>(
+        '[aria-label="models.form.roles.env.mode"] input[type="radio"]'
+      )
+    ).filter(
+      (option) =>
+        option.closest('label')?.textContent === `models.form.roles.env.${mode}`
+    );
+  const deploymentEnv = { COMMON: 'deployment', SHARED: 'same' };
+
+  try {
+    assert.equal(options('merge').length, 0);
+
+    await act(async () => form.setFieldValue('env', deploymentEnv));
+    assert.equal(options('merge').length, 3);
+    assert.equal(
+      dom.window.document.querySelectorAll(
+        '.managed-title > [aria-label="models.form.roles.env.mode"]'
+      ).length,
+      3
+    );
+    assert.ok(options('merge').every((option) => option.checked));
+    await act(async () => options('replace')[0].click());
+
+    await act(async () => form.setFieldValue('env', {}));
+    assert.equal(options('replace').length, 0);
+    const replacement = (await submit()).roles[0];
+    assert.equal(replacement.env_mode, 'replace');
+    assert.deepEqual(replacement.env, {});
+
+    await act(async () => form.setFieldValue('env', deploymentEnv));
+    assert.equal(options('replace')[0].checked, true);
+    await act(async () => {
+      options('merge')[0].click();
+      form.setFieldValue(['roles', 0, 'env'], { SHARED: 'same' });
+    });
+    const merged = (await submit()).roles[0];
+    assert.equal(merged.env_mode, 'merge');
+    assert.deepEqual(merged.env, { SHARED: 'same' });
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+test('editing legacy roles preserves their existing inherited or replacement maps', async () => {
+  const env = { COMMON: 'deployment' };
+  const { root, submit } = await renderForm({
+    mode: 'custom',
+    roles: rolesSpecToForm([
+      { name: 'prefill', replicas: 1, env },
+      { name: 'decode', replicas: 1, env: {} },
+      { name: 'router', replicas: 1, env: null }
+    ]),
+    env
+  });
+  try {
+    const payload = await submit();
+    assert.deepEqual(
+      payload.roles.map(({ env, env_mode }: any) => [env_mode, env]),
+      [
+        ['replace', env],
+        ['replace', {}],
+        ['merge', null]
+      ]
+    );
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+test('the PD placement preview still runs with the deployment env flag', async () => {
+  spanningRequests.mock.resetCalls();
+  spanningPreview = async () => ({
+    roles: [{ name: 'prefill', gpus: 8 }],
+    widest_worker_gpus: 4
+  });
+  const env = { GPUSTACK_SKIP_MODEL_EVALUATION: '1' };
+  const { root } = await renderForm({ mode: 'custom', env });
+  try {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 550)));
+    assert.equal(spanningRequests.mock.callCount(), 1);
+    assert.match(
+      dom.window.document.body.textContent ?? '',
+      /models\.form\.gather\.spanning/
+    );
+  } finally {
+    spanningPreview = async () => null;
+    await act(async () => root.unmount());
+  }
+});
 
 test('opening a saved explicit built-in transport preserves it over the recommendation', async () => {
   const { root, ref, submit } = await renderForm({ mode: 'vllm-alternate' });
@@ -701,6 +875,18 @@ test('a retained ineligible transport is rejected and its error clears when elig
         }
       );
     });
+    await act(async () => {
+      ref.current.form.setFieldValue('env', {
+        GPUSTACK_SKIP_MODEL_EVALUATION: '1'
+      });
+    });
+    await act(async () => {
+      await ref.current.form.validateFields([modePath]);
+    });
+    assert.deepEqual(ref.current.form.getFieldError(modePath), []);
+
+    await act(async () => ref.current.form.setFieldValue('env', {}));
+    assert.deepEqual(ref.current.form.getFieldError(modePath), [reason]);
     await changeCluster(1);
     assert.equal(ref.current.form.getFieldValue(modePath), 'vllm-nixl');
     assert.deepEqual(ref.current.form.getFieldError(modePath), []);

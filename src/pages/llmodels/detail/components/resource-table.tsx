@@ -1,5 +1,6 @@
 import { EyeOutlined } from '@ant-design/icons';
 import {
+  AutoTooltip,
   DropdownButtons,
   Table as SealTable,
   SectionTitle,
@@ -47,16 +48,22 @@ const ResourceTable = ({
     <Flex
       vertical
       gap={12}
+      aria-busy={resources.loading}
       style={
         compact
-          ? ({ '--seal-table-row-min-height': '52px' } as CSSProperties)
-          : undefined
+          ? ({
+              '--seal-table-row-min-height': '52px',
+              fontVariantNumeric: 'tabular-nums'
+            } as CSSProperties)
+          : { fontVariantNumeric: 'tabular-nums' }
       }
     >
       {showTitle && (
         <Flex justify="space-between" align="center" gap={12}>
           <Flex align="center" gap={4}>
-            <SectionTitle>{t('resourceInventory')}</SectionTitle>
+            <SectionTitle style={{ marginBlockEnd: 0 }}>
+              {t('resourceInventory')}
+            </SectionTitle>
             <HelpTooltip
               label={t('resourceInventory')}
               content={
@@ -72,7 +79,7 @@ const ResourceTable = ({
       )}
       {showNotices && (
         <>
-          <RequestNotice state={resources} />
+          <RequestNotice state={resources} showLoading={false} />
           <AvailabilityNotice
             available={resources.data?.available}
             reason={resources.data?.reason}
@@ -83,7 +90,7 @@ const ResourceTable = ({
       <SealTable
         rowKey="id"
         dataSource={devices}
-        loading={resources.loading}
+        loading={false}
         onTableSort={(sort: TableOrder | TableOrder[]) =>
           setOrder((Array.isArray(sort) ? sort[0]?.order : sort.order) || null)
         }
@@ -121,7 +128,12 @@ const ResourceTable = ({
             dataIndex: 'worker_name',
             title: 'Worker',
             minWidth: 150,
-            render: (name: string) => (compact ? compactText(name) : name)
+            render: (name: string) =>
+              compact ? (
+                compactText(name)
+              ) : (
+                <AutoTooltip ghost>{name}</AutoTooltip>
+              )
           },
           {
             dataIndex: 'name',
@@ -134,10 +146,10 @@ const ResourceTable = ({
                   `${gpuDeviceLabel(device, t('chip'))} · ${device.name} · ${t(device.scope === 'partition' ? 'partition' : 'physicalGPU')}`
                 )
               ) : (
-                <Flex vertical gap={4}>
-                  <span>
+                <Flex vertical gap={4} style={{ minWidth: 0, width: '100%' }}>
+                  <AutoTooltip ghost>
                     {device.name} · {gpuDeviceLabel(device, t('chip'))}
-                  </span>
+                  </AutoTooltip>
                   <Typography.Text type="secondary">
                     {t(
                       device.scope === 'partition' ? 'partition' : 'physicalGPU'
@@ -186,17 +198,6 @@ const ResourceTable = ({
                 }
               ]
             : []),
-          {
-            dataIndex: 'history_available',
-            title: t('history'),
-            minWidth: 150,
-            render: (available: boolean) => {
-              const label = t(
-                available ? 'historyAvailable' : 'historyUnavailable'
-              );
-              return compact ? compactText(label) : label;
-            }
-          },
           {
             dataIndex: 'id',
             title: t('actions'),

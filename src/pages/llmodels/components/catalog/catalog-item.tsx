@@ -2,7 +2,7 @@ import fallbackImg from '@/assets/images/img.png';
 import { categoryConfig } from '@/pages/_components/model-tag';
 import { AutoTooltip, IconFont, ThemeTag } from '@gpustack/core-ui';
 import { useIntl } from '@umijs/max';
-import { Typography } from 'antd';
+import { Flex, Typography } from 'antd';
 import classNames from 'classnames';
 import _ from 'lodash';
 import React, { useCallback, useMemo } from 'react';
@@ -67,7 +67,21 @@ const CatalogItem: React.FC<CatalogItemProps> = (props) => {
               onError={handleOnError}
             />
           </div>
-          <AutoTooltip ghost>{data.name}</AutoTooltip>
+          <Flex align="center" gap="small" className="name">
+            <AutoTooltip ghost style={{ minWidth: 0 }}>
+              {data.name}
+            </AutoTooltip>
+            {data.experimental === true ? (
+              <ThemeTag
+                color="blue"
+                variant="filled"
+                opacity={1}
+                className="experimental-tag"
+              >
+                {intl.formatMessage({ id: 'common.tag.experimental' })}
+              </ThemeTag>
+            ) : null}
+          </Flex>
         </div>
       </div>
       <div className="item-footer">
@@ -136,7 +150,7 @@ const CatalogItem: React.FC<CatalogItemProps> = (props) => {
 
           {data.size > 0 && (
             <>
-              <span className="dot"></span>
+              <span className="dot-separator" aria-hidden />
               <AutoTooltip
                 style={{
                   borderRadius: 4

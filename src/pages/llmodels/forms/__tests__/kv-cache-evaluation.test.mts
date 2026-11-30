@@ -3,7 +3,11 @@ import { JSDOM } from 'jsdom';
 import assert from 'node:assert/strict';
 import { after, mock, test } from 'node:test';
 import { act, forwardRef, Fragment, createElement as h } from 'react';
-import type { EvaluateSpec } from '../../config/types';
+import type {
+  EvaluateResult,
+  EvaluateSpec,
+  FormData
+} from '../../config/types';
 
 const empty = () => null;
 const ScrollSpyTabs = forwardRef(({ children }: any, _ref) => children);
@@ -15,8 +19,30 @@ const services = [11, 12].map((value) => ({
   provider_name: 'lmcache',
   disabled: false
 }));
-const request = mock.fn(async (url: string, _options: any) => {
-  if (url === '/model-evaluations') return { results: [] };
+const skipEnv = { GPUSTACK_SKIP_MODEL_EVALUATION: '1' };
+const evaluateModel = async (
+  spec: EvaluateSpec
+): Promise<{ results: Partial<EvaluateResult>[] }> => ({
+  results: spec.env?.GPUSTACK_SKIP_MODEL_EVALUATION
+    ? [
+        {
+          compatible: true,
+          cluster_id: 1,
+          resource_claim_by_cluster_id: { 1: { ram: 1024, vram: 2048 } },
+          ...(spec.roles?.length && {
+            role_resource_claims_by_cluster_id: {
+              1: [{ role: 'prefill', replicas: 1, vram: 2048 }]
+            }
+          })
+        }
+      ]
+    : []
+});
+let evaluate = evaluateModel;
+const request = mock.fn(async (url: string, options: any) => {
+  if (url === '/model-evaluations') {
+    return evaluate(options.data.model_specs[0]);
+  }
   if (url === '/pd-modes') return { items: modes };
   if (url === '/pd-modes/resolve') {
     return {
@@ -189,42 +215,72 @@ after(() => dom.window.close());
 
 const { Checkbox, Form, Input, InputNumber } = await import('antd');
 const { createRoot } = await import('react-dom/client');
+const { RoleEnvironmentMode } = await import('../roles/role-environment.tsx');
 const { default: RoleKVCache } = await import('../roles/role-kv-cache.tsx');
+const { createDefaultRoles } = await import('../roles/transform.ts');
 mock.module(new URL('../roles/role-form.tsx', import.meta.url).href, {
-  defaultExport: (props: any) => h(RoleKVCache, props)
+  defaultExport: (props: any) =>
+    h(
+      Fragment,
+      null,
+      h(RoleKVCache, props),
+      h(RoleEnvironmentMode, { index: props.index })
+    )
 });
 mock.module(new URL('../basic.tsx', import.meta.url).href, {
   defaultExport: () =>
-    ['backend', 'cluster_id', 'local_path', 'replicas', 'name', 'source'].map(
-      (name) => h(Form.Item, { key: name, name, hidden: true }, h(Input))
-    )
+    [
+      'backend',
+      'cluster_id',
+      'env',
+      'local_path',
+      'replicas',
+      'name',
+      'source'
+    ].map((name) => h(Form.Item, { key: name, name, hidden: true }, h(Input)))
 });
 
 const { default: DataForm } = await import('../index.tsx');
 const { useCheckCompatibility } = await import('../../hooks/index.ts');
 const source = 'local_path';
-const Harness = ({ formRef }: { formRef: React.Ref<any> }) => {
-  const { handleOnValuesChange } = useCheckCompatibility();
-  return h(DataForm, {
-    ref: formRef,
-    initialValues: {
-      backend: 'vLLM',
-      cluster_id: 1,
-      local_path: '/models/test-model',
-      replicas: 1,
+const Harness = ({
+  formRef,
+  initialValues
+}: {
+  formRef: React.Ref<any>;
+  initialValues?: Partial<FormData>;
+}) => {
+  const { handleOnValuesChange, warningStatus } = useCheckCompatibility();
+  return h(
+    Fragment,
+    null,
+    h(DataForm, {
+      ref: formRef,
+      initialValues: {
+        backend: 'vLLM',
+        cluster_id: 1,
+        local_path: '/models/test-model',
+        replicas: 1,
+        source,
+        name: 'test-model',
+        extended_kv_cache: { enabled: false },
+        ...initialValues
+      },
       source,
-      name: 'test-model',
-      extended_kv_cache: { enabled: false }
-    },
-    source,
-    action: 'create',
-    formKey: 'deployment',
-    isGGUF: false,
-    clusterList: [],
-    onOk: empty,
-    onValuesChange: (changedValues, allValues) =>
-      handleOnValuesChange({ changedValues, allValues, source })
-  });
+      action: 'create',
+      formKey: 'deployment',
+      isGGUF: false,
+      clusterList: [],
+      onOk: empty,
+      onValuesChange: (changedValues, allValues) =>
+        handleOnValuesChange({ changedValues, allValues, source })
+    }),
+    h(
+      'output',
+      { 'data-type': warningStatus.type },
+      warningStatus.show && warningStatus.message
+    )
+  );
 };
 
 const document = dom.window.document;
@@ -240,7 +296,216 @@ const requests = () =>
     ({ arguments: [url] }) => url === '/model-evaluations'
   );
 
+test('switching the PD role environment mode refreshes the compatibility warning', async () => {
+  const root = createRoot(find('#root'));
+  const formRef = { current: null as any };
+  const env = { VLLM_KV_CACHE_LAYOUT: 'NHD' };
+  const decodeEnv = { VLLM_KV_CACHE_LAYOUT: 'HND' };
+  const roles = createDefaultRoles().map((role) =>
+    role.name === 'decode' ? { ...role, env: decodeEnv } : role
+  );
+  const conflict = 'Prefill and Decode KV cache layouts are incompatible';
+  const preview = async (spec: EvaluateSpec) => {
+    const compatible = spec.roles?.[0]?.env_mode === 'replace';
+    return {
+      results: [
+        compatible
+          ? {
+              compatible,
+              resource_claim_by_cluster_id: { 1: { ram: 0, vram: 2048 } }
+            }
+          : { compatible, compatibility_messages: [conflict] }
+      ]
+    };
+  };
+  const settleWarning = () =>
+    act(async () => new Promise((resolve) => setTimeout(resolve, 350)));
+  const switchMode = async (mode: 'merge' | 'replace') => {
+    request.mock.resetCalls();
+    const option = Array.from(
+      find(
+        '[aria-label="models.form.roles.env.mode"]'
+      ).querySelectorAll<HTMLInputElement>('input[type="radio"]')
+    ).find(
+      (input) =>
+        input.closest('label')?.textContent === `models.form.roles.env.${mode}`
+    );
+    assert.ok(option, `Missing ${mode} environment mode`);
+    await act(async () => option.click());
+    assert.equal(requests().length, 1);
+    const [spec]: EvaluateSpec[] = requests()[0].arguments[1].data.model_specs;
+    assert.deepEqual(spec.env, env);
+    assert.equal(spec.disaggregation?.mode, 'vllm-nixl');
+    assert.equal(spec.roles?.[0].env_mode, mode);
+    assert.deepEqual(spec.roles?.[0].env, mode === 'replace' ? {} : null);
+    assert.deepEqual(spec.roles?.[1].env, decodeEnv);
+  };
+
+  try {
+    evaluate = preview;
+    await act(async () =>
+      root.render(
+        h(Harness, {
+          formRef,
+          initialValues: { env, roles, disaggregation: { mode: 'vllm-nixl' } }
+        })
+      )
+    );
+    await act(async () => find('.section-title [role="switch"]').click());
+    await settle();
+    await settleWarning();
+    assert.equal(find('output').textContent, conflict);
+
+    await switchMode('replace');
+    await settleWarning();
+    assert.equal(requests().length, 1);
+    assert.equal(find('output').getAttribute('data-type'), 'success');
+    assert.match(
+      find('output').textContent ?? '',
+      /models\.form\.check\.claims/
+    );
+
+    await switchMode('merge');
+    await settleWarning();
+    assert.equal(requests().length, 1);
+    assert.equal(find('output').textContent, conflict);
+
+    let releasePrevious!: () => void;
+    evaluate = async (spec) => {
+      if (spec.roles?.[0].env_mode === 'replace') {
+        await new Promise<void>((resolve) => (releasePrevious = resolve));
+      }
+      return preview(spec);
+    };
+    await switchMode('replace');
+    await switchMode('merge');
+    await settleWarning();
+    assert.equal(find('output').textContent, conflict);
+    await act(async () => releasePrevious());
+    await settleWarning();
+    assert.equal(find('output').textContent, conflict);
+  } finally {
+    evaluate = evaluateModel;
+    await act(async () => root.unmount());
+  }
+});
+
+test('an earlier result cannot replace the status of a later evaluation', async () => {
+  const root = createRoot(find('#root'));
+  let evaluateForm!: ReturnType<
+    typeof useCheckCompatibility
+  >['handleDoEvalute'];
+  const Status = () => {
+    const { handleDoEvalute, warningStatus } = useCheckCompatibility();
+    evaluateForm = handleDoEvalute;
+    return h(
+      'output',
+      { 'data-type': warningStatus.type },
+      warningStatus.message
+    );
+  };
+  const spec = { cluster_id: 1, source, local_path: '/models/test-model' };
+  try {
+    await act(async () => root.render(h(Status)));
+    await act(async () => evaluateForm({ ...spec, env: skipEnv } as any));
+    let release!: (result: Awaited<ReturnType<typeof evaluateModel>>) => void;
+    evaluate = () => new Promise((resolve) => (release = resolve));
+    let pending!: ReturnType<typeof evaluateForm>;
+    await act(async () => {
+      pending = evaluateForm(spec as any);
+    });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 350)));
+    assert.equal(find('output').getAttribute('data-type'), 'transition');
+    await act(async () => {
+      release({ results: [] });
+      await pending;
+    });
+  } finally {
+    evaluate = evaluateModel;
+    await act(async () => root.unmount());
+  }
+});
+
+test('the evaluation env flag leaves zero replicas unevaluated', async () => {
+  const root = createRoot(find('#root'));
+  let changeForm!: ReturnType<
+    typeof useCheckCompatibility
+  >['handleOnValuesChange'];
+  const Status = () => {
+    const { handleOnValuesChange, warningStatus } = useCheckCompatibility();
+    changeForm = handleOnValuesChange;
+    return h(
+      'output',
+      { 'data-type': warningStatus.type },
+      warningStatus.message
+    );
+  };
+  const spec = {
+    cluster_id: 1,
+    source,
+    local_path: '/models/test-model'
+  };
+  const legacyEnv = { GPUSTACK_SKIP_MODEL_EVALUATION: '0' };
+  const changeReplicas = async (replicas: number) => {
+    await act(async () =>
+      changeForm({
+        changedValues: { replicas },
+        allValues: { ...spec, replicas, env: legacyEnv },
+        source
+      })
+    );
+  };
+  try {
+    await act(async () => root.render(h(Status)));
+    request.mock.resetCalls();
+    await changeReplicas(1);
+    assert.equal(requests().length, 1);
+    await changeReplicas(0);
+    assert.equal(requests().length, 1);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 330)));
+    assert.equal(find('output').textContent, '');
+
+    await changeReplicas(1);
+    assert.equal(requests().length, 2);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 for (const pd of [false, true]) {
+  test(`${pd ? 'PD' : 'ordinary'} model evaluation shows resource claims with the env flag`, async () => {
+    const root = createRoot(find('#root'));
+    const formRef = { current: null as any };
+    try {
+      await act(async () => root.render(h(Harness, { formRef })));
+      if (pd) {
+        await act(async () => find('[role="switch"]').click());
+        await settle();
+      }
+      request.mock.resetCalls();
+      await act(async () => {
+        formRef.current.form.setFieldValue('env', skipEnv);
+        find(
+          pd ? '.section-title [role="switch"]' : 'input[type="checkbox"]'
+        ).click();
+      });
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 450)));
+      const [call] = requests();
+      const [spec]: EvaluateSpec[] = call.arguments[1].data.model_specs;
+      assert.deepEqual(spec.env, skipEnv);
+      assert.equal(!!spec.roles?.length, pd);
+      assert.equal(find('output').getAttribute('data-type'), 'success');
+      assert.match(
+        find('output').textContent ?? '',
+        pd
+          ? /models\.form\.check\.claims\.group/
+          : /models\.form\.check\.claims/
+      );
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
   test(`${pd ? 'PD' : 'ordinary'} KV cache evaluates once per committed change`, async () => {
     const root = createRoot(find('#root'));
     const formRef = { current: null as any };

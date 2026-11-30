@@ -326,6 +326,7 @@ export default {
   'models.table.nouserFound': 'Пользователи не найдены',
   'models.form.performance': 'Производительность',
   'models.form.gpus.notfound': 'GPU не найдены',
+  'models.form.gpus.loadFailed': 'Не удалось загрузить список GPU.',
   'models.form.extendedkvcache': 'Включить расширенный KV-кэш',
   'models.form.chunkSize': 'Размер чанков кэша',
   'models.form.maxCPUSize': 'Максимальный размер CPU кэша (ГиБ)',
@@ -761,6 +762,9 @@ export default {
     'Аргументы, с которыми запускается движок этой роли. Строки с замком внедряет GPUStack на основе режима PD; ваши собственные добавляются после них.',
   'models.form.roles.managed.env.tips':
     'Переменные окружения контейнера этой роли. Строки с замком внедряет GPUStack — это в основном адреса управляющего плана и сетевой интерфейс.',
+  'models.form.roles.env.mode': 'Режим переменных окружения роли',
+  'models.form.roles.env.merge': 'Наследовать и переопределять',
+  'models.form.roles.env.replace': 'Только переменные роли',
   'models.form.roles.managed.mounts.tips':
     'Пути с хоста, монтируемые в контейнер. Добавлять их может только GPUStack: это файлы хоста, нужные транспорту, которые среда выполнения ускорителя сама не подключает.',
   'models.form.roles.resources': 'Ресурсы',

@@ -87,11 +87,13 @@ export async function queryModelsList(
 }
 
 export async function queryGPUList<T extends Record<string, any>>(
-  params?: Global.SearchParams & T
+  params?: Global.SearchParams & T,
+  options?: { signal?: AbortSignal }
 ) {
   return request<Global.PageResponse<GPUListItem>>(`/gpu-devices`, {
     method: 'GET',
-    params
+    params,
+    signal: options?.signal
   });
 }
 
@@ -150,9 +152,13 @@ export async function restartModel(id: number) {
   });
 }
 
-export async function queryModelDetail(id: number) {
+export async function queryModelDetail(
+  id: number,
+  options?: { signal?: AbortSignal; skipErrorHandler?: boolean }
+) {
   return request(`${MODELS_API}/${id}`, {
-    method: 'GET'
+    method: 'GET',
+    ...options
   });
 }
 

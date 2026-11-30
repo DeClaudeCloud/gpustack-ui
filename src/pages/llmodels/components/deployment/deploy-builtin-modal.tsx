@@ -1,5 +1,4 @@
 import { PageActionType } from '@/config/types';
-import { ClusterStatusValueMap } from '@/pages/cluster-management/config';
 import {
   ColumnWrapper,
   createAxiosToken,
@@ -19,6 +18,7 @@ import {
 } from '../../config';
 import { CatalogFormContext } from '../../config/form-context';
 import {
+  BackendOption,
   CatalogSpec,
   FormData,
   ListItem,
@@ -63,6 +63,15 @@ type AddModalProps = {
   onCancel: () => void;
 };
 
+type CatalogSpecRequest = {
+  clusterId: number;
+  axiosToken: ReturnType<typeof createAxiosToken>;
+  gpuOptionsController: AbortController;
+  ready: boolean;
+  noCompatibleGPUs: boolean;
+  backendOptions: BackendOption[];
+};
+
 const FormWrapper = styled.div`
   display: flex;
   flex: 1;
@@ -99,15 +108,22 @@ const AddModal: React.FC<AddModalProps> = (props) => {
     Global.BaseOption<string, { isBuiltIn: boolean; tips: string }>[]
   >([]);
   const sourceGroupMap = useRef<any>({});
-  const axiosToken = useRef<any>(null);
-  const specListRef = useRef<any[]>([]);
-  const noCompatibleGPUsRef = useRef<boolean>(false);
-  const backendOptionsCache = useRef<any>([]);
+  const specRequestRef = useRef<CatalogSpecRequest | null>(null);
+  const specListRef = useRef<CatalogSpec[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
+  const [specLoading, setSpecLoading] = useState(false);
   const submitloadingRef = useRef<boolean>(false);
 
+  const isSpecReady = () => {
+    const request = specRequestRef.current;
+    return (
+      !!request?.ready &&
+      request.clusterId === form.current?.getFieldValue?.('cluster_id')
+    );
+  };
+
   const handleSumit = () => {
-    if (submitloadingRef.current) {
+    if (submitloadingRef.current || !isSpecReady()) {
       return;
     }
     submitloadingRef.current = true;
@@ -115,7 +131,10 @@ const AddModal: React.FC<AddModalProps> = (props) => {
   };
 
   const handleSubmitAnyway = async () => {
-    if (noCompatibleGPUsRef.current) {
+    if (!isSpecReady()) {
+      return;
+    }
+    if (specRequestRef.current?.noCompatibleGPUs) {
       message.error(intl.formatMessage({ id: 'models.catalog.nogpus.tips' }));
       return;
     }
@@ -148,16 +167,36 @@ const AddModal: React.FC<AddModalProps> = (props) => {
 
   const applyCatalogSpec = (data: Partial<CatalogSpec>) => {
     const runtimeChoice = resolveRuntimeChoice(data);
+    const defaultBackendParams = specRequestRef.current?.backendOptions.find(
+      (item) => item.value === data.backend
+    )?.default_backend_param;
     form.current?.applyCatalogSpec({
       ..._.omit(data, ['name', ...Object.keys(runtimeChoice)]),
+      backend_parameters: mergeBackendParameters(
+        defaultBackendParams,
+        data.backend_parameters ?? []
+      ),
       categories: _.get(current, 'categories.0', null)
     });
     form.current?.applyRuntimeChoice(runtimeChoice);
   };
 
+  const warnIfNoCompatibleGPUs = () => {
+    if (!specRequestRef.current?.noCompatibleGPUs) {
+      return false;
+    }
+    cancelEvaluate();
+    clearCacheFormValues();
+    setWarningStatus({
+      show: true,
+      type: 'warning',
+      message: intl.formatMessage({ id: 'models.catalog.nogpus.tips' })
+    });
+    return true;
+  };
+
   const handleCheckCompatibility = async (formData: FormData) => {
-    // no compatible gpus, do nothing
-    if (noCompatibleGPUsRef.current) {
+    if (warnIfNoCompatibleGPUs()) {
       return;
     }
     handleDoEvalute(formData);
@@ -170,6 +209,7 @@ const AddModal: React.FC<AddModalProps> = (props) => {
   };
 
   const handleSourceChange = (source: string) => {
+    if (!isSpecReady()) return;
     const defaultSpec = _.get(sourceGroupMap.current, `${source}.0`, {});
     // set form value
     applyCatalogSpec(defaultSpec);
@@ -177,23 +217,22 @@ const AddModal: React.FC<AddModalProps> = (props) => {
   };
 
   const onValuesChange = async (changedValues: any, allValues: any) => {
-    const data = getCatalogFormValues(form.current, allValues);
-
-    // no compatible gpus, do nothing
-    if (noCompatibleGPUsRef.current) {
+    if (!isSpecReady() || specRequestRef.current?.noCompatibleGPUs) {
       return;
     }
     handleOnValuesChange?.({
       changedValues,
-      allValues: data,
+      allValues: getCatalogFormValues(form.current, allValues),
       source: props.source
     });
   };
 
   const handleBackendChange = (backend: string) => {
+    if (!isSpecReady()) return;
     const defaultBackendParameters =
-      backendOptionsCache.current?.find((item: any) => item.value === backend)
-        ?.default_backend_param || [];
+      specRequestRef.current?.backendOptions.find(
+        (item) => item.value === backend
+      )?.default_backend_param;
 
     form.current?.setFieldsValue({
       backend_parameters: mergeBackendParameters(
@@ -205,42 +244,55 @@ const AddModal: React.FC<AddModalProps> = (props) => {
     handleCheckFormData();
   };
 
-  const initClusterId = (): number | undefined => {
-    // When a platform admin has targeted an org via the create-scope picker,
-    // seed the cluster from that org's own clusters so the initial selection
-    // matches the (org-filtered) dropdown the form renders.
-    const scopeOrgId = form.current?.getFieldValue?.('organization_id');
-    const scopedList =
-      scopeOrgId == null
-        ? clusterList
-        : clusterList?.filter((item) => item.owner_principal_id === scopeOrgId);
-
-    const defaultCluster = scopedList?.find((item) => item.is_default);
-    if (defaultCluster) {
-      return defaultCluster.value;
-    }
-    return (
-      scopedList?.find((item) => item.state === ClusterStatusValueMap.Ready)
-        ?.value || scopedList?.[0]?.value
-    );
+  const cancelSpecRequest = () => {
+    const request = specRequestRef.current;
+    specRequestRef.current = null;
+    request?.axiosToken.cancel();
+    request?.gpuOptionsController.abort();
+    setSpecLoading(false);
   };
 
-  const fetchSpecData = async (clusterId: number) => {
-    try {
-      axiosToken.current?.cancel?.();
-      axiosToken.current = createAxiosToken();
-      const res: any = await queryCatalogItemSpec(
-        {
-          id: current.id,
-          cluster_id: clusterId
-        },
-        {
-          token: axiosToken.current.token
-        }
-      );
-      const groupList = _.groupBy(res.items, 'source');
+  const handleOnClusterChange = async (clusterId: number) => {
+    if (!open || current?.id == null) return;
 
-      const modes: string[] = res.items?.map((item: CatalogSpec) => {
+    cancelSpecRequest();
+    cancelEvaluate();
+    clearCacheFormValues();
+    setWarningStatus({ show: false, title: '', message: [] });
+    const request: CatalogSpecRequest = {
+      clusterId,
+      axiosToken: createAxiosToken(),
+      gpuOptionsController: new AbortController(),
+      ready: false,
+      noCompatibleGPUs: false,
+      backendOptions: []
+    };
+    const isCurrent = () =>
+      specRequestRef.current === request &&
+      form.current?.getFieldValue?.('cluster_id') === clusterId;
+    specRequestRef.current = request;
+    setSpecLoading(true);
+    form.current
+      ?.getGPUOptionList?.({
+        clusterId,
+        signal: request.gpuOptionsController.signal
+      })
+      ?.catch(() => {});
+    try {
+      const [{ items }, backendOptions] = await Promise.all([
+        queryCatalogItemSpec(
+          { id: current.id, cluster_id: clusterId },
+          { cancelToken: request.axiosToken.token }
+        ),
+        form.current.getBackendOptions({ cluster_id: clusterId }, isCurrent)
+      ]);
+      if (!isCurrent() || backendOptions == null) return;
+
+      request.backendOptions = backendOptions;
+      request.noCompatibleGPUs = !items.length;
+      const groupList = _.groupBy(items, 'source');
+
+      const modes = items.map((item) => {
         return item.mode;
       });
 
@@ -255,76 +307,61 @@ const AddModal: React.FC<AddModalProps> = (props) => {
 
       sourceGroupMap.current = groupList;
 
-      specListRef.current = res.items;
+      specListRef.current = items;
 
       const sources = _.filter(sourceOptions, (item: any) => {
         return groupList[item.value];
       });
 
-      const list = _.sortBy(res.items, 'size');
+      const list = _.sortBy(items, 'size');
 
-      const defaultSpec =
+      const defaultSpec: Partial<CatalogSpec> =
         _.find(
           list,
           (item: CatalogSpec) => item.mode === modeDataList[0]?.value
         ) || {};
 
-      const defaultBackendParams =
-        backendOptionsCache.current?.find(
-          (item: any) => item.value === defaultSpec.backend
-        )?.default_backend_param || [];
-
       setModeList(modeDataList);
       setSourceList(sources);
-      applyCatalogSpec({
-        ...defaultSpec,
-        backend_parameters: mergeBackendParameters(
-          defaultBackendParams,
-          defaultSpec.backend_parameters || []
-        ),
-        cluster_id: clusterId
-      });
-
-      const name = _.toLower(current.name).replace(/\s/g, '-') || '';
-      form.current.setFieldValue('name', name);
+      applyCatalogSpec({ ...defaultSpec, cluster_id: clusterId });
 
       if (defaultSpec.backend === backendOptionsMap.llamaBox) {
         setIsGGUF(true);
       } else {
         setIsGGUF(false);
       }
+      const name = _.toLower(current.name).replace(/\s/g, '-') || '';
+      form.current.setFieldValue('name', name);
       const allValues = generateSubmitData(form.current.getFieldsValue(true));
-
-      // If no avaliable gpus for the model, show warning message
-      if (!res.items.length) {
-        noCompatibleGPUsRef.current = true;
-        setWarningStatus({
-          show: true,
-          type: 'warning',
-          message: intl.formatMessage({ id: 'models.catalog.nogpus.tips' })
-        });
-        return;
-      }
-      noCompatibleGPUsRef.current = false;
+      request.ready = true;
       handleCheckCompatibility(allValues);
     } catch (error) {
-      // ignore
+      // The request remains unready if either lookup fails.
+    } finally {
+      if (specRequestRef.current === request) {
+        setSpecLoading(false);
+      }
     }
   };
 
   const handleOnModeChange = (val: string) => {
+    if (!isSpecReady()) return;
     const data = getModelSpec(val);
 
     applyCatalogSpec(data);
     handleCheckFormData();
   };
 
-  const handleOnClusterChange = async (clusterId: number) => {
-    await fetchSpecData(clusterId);
-  };
-
   const handleOk = async (values: FormData) => {
     const data = getCatalogFormValues(form.current, values);
+    if (
+      !isSpecReady() ||
+      data.cluster_id !== specRequestRef.current?.clusterId ||
+      warnIfNoCompatibleGPUs()
+    ) {
+      submitloadingRef.current = false;
+      return;
+    }
     setLoading(true);
     try {
       await onOk(data);
@@ -335,28 +372,8 @@ const AddModal: React.FC<AddModalProps> = (props) => {
   };
 
   const handleCancel = () => {
+    cancelSpecRequest();
     onCancel?.();
-    axiosToken.current?.cancel?.();
-  };
-
-  const init = async () => {
-    const clusterId = initClusterId();
-    // No cluster available for the current scope (zero clusters, or none
-    // owned by the picked org). Leave the form's cluster field empty and
-    // skip downstream fetches — the user resolves it by picking an org
-    // that owns clusters, which triggers the scope-change re-pick in the
-    // basic form.
-    if (!clusterId) return;
-
-    // The GPU options don't depend on the backend options, so start that
-    // request before awaiting instead of queueing it behind two round trips.
-    form.current?.getGPUOptionList?.({
-      clusterId: clusterId
-    });
-    backendOptionsCache.current = await form.current?.getBackendOptions?.({
-      cluster_id: clusterId
-    });
-    fetchSpecData(clusterId);
   };
 
   const showExtraButton =
@@ -368,13 +385,14 @@ const AddModal: React.FC<AddModalProps> = (props) => {
   }, []);
 
   useEffect(() => {
-    if (open) {
-      setTimeout(() => {
-        init();
-      }, 100);
+    // BasicForm normally seeds the cluster. A retained selection can already
+    // be present when the drawer opens or its catalog entry changes.
+    const clusterId = form.current?.getFieldValue?.('cluster_id');
+    if (open && clusterId != null && !specRequestRef.current) {
+      handleOnClusterChange(clusterId);
     }
     return () => {
-      axiosToken.current?.cancel?.();
+      cancelSpecRequest();
       cancelEvaluate();
       setWarningStatus({
         show: false,
@@ -431,11 +449,17 @@ const AddModal: React.FC<AddModalProps> = (props) => {
                 <ModalFooter
                   onCancel={handleCancel}
                   onOk={handleSumit}
-                  loading={loading}
+                  loading={loading || specLoading}
+                  okBtnProps={{ disabled: !isSpecReady() }}
                   showOkBtn={!showExtraButton}
                   extra={
                     showExtraButton && (
-                      <Button type="primary" onClick={handleSubmitAnyway}>
+                      <Button
+                        type="primary"
+                        loading={specLoading}
+                        disabled={!isSpecReady()}
+                        onClick={handleSubmitAnyway}
+                      >
                         {intl.formatMessage({
                           id: 'models.form.submit.anyway'
                         })}

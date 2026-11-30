@@ -319,51 +319,12 @@ export const placementStrategyOptions = [
   }
 ];
 
-export const modelCategoriesMap = {
-  image: 'image',
-  text_to_speech: 'text_to_speech',
-  speech_to_text: 'speech_to_text',
-  embedding: 'embedding',
-  reranker: 'reranker',
-  llm: 'llm',
-  decision: 'decision'
-};
-
-export const categoryOptions = [
-  {
-    label: 'LLM',
-    value: modelCategoriesMap.llm
-  },
-  {
-    label: 'Embedding',
-    value: modelCategoriesMap.embedding
-  },
-  {
-    label: 'Reranker',
-    value: modelCategoriesMap.reranker
-  },
-  {
-    label: 'Image',
-    value: modelCategoriesMap.image
-  },
-  {
-    label: 'Text-to-Speech',
-    value: modelCategoriesMap.text_to_speech
-  },
-  {
-    label: 'Speech-to-Text',
-    value: modelCategoriesMap.speech_to_text
-  },
-  {
-    label: 'Decision',
-    value: modelCategoriesMap.decision
-  }
-];
-
-export const modelCategories = [
-  { label: 'common.options.auto', value: null, locale: true },
-  ...categoryOptions
-];
+export {
+  categoryOptions,
+  categoryOptionsWithOther,
+  modelCategories,
+  modelCategoriesMap
+} from './categories';
 
 export const getbackendParameters = (data: any) => {
   const backendParameters = data.backend_parameters || {};
@@ -576,6 +537,7 @@ export const catalogSourceTemplate = `# A YAML mapping with model_sets (and opti
 # model_sets:
 #   - name: Qwen3-0.6B
 #     description: Dense causal language model with a 128K context.
+#     # experimental: true  # Optional. Marks the catalog item as experimental.
 #     home: https://qwenlm.github.io
 #     # icon must be an absolute URL, a '/'-rooted path, or a raster data: URI
 #     icon: https://example.com/icons/qwen.png

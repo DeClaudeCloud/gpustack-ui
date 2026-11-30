@@ -246,17 +246,28 @@ mock.module(new URL('../schedule-type.tsx', import.meta.url).href, {
       )
     )
 });
+let changeDeploymentEnv: (env: Record<string, string>) => void;
+const EnvField = ({ onChange }: any) => {
+  changeDeploymentEnv = onChange;
+  return null;
+};
 mock.module(new URL('../advance-config.tsx', import.meta.url).href, {
-  defaultExport: ({ pdActive }: any) =>
+  defaultExport: ({ pdActive, getEnvValueFromEvent }: any) =>
     [
       'image_name',
       'run_command',
-      ...(!pdActive ? ['backend_parameters', 'env', 'lora_list'] : [])
+      'env',
+      ...(!pdActive ? ['backend_parameters', 'lora_list'] : [])
     ].map((name) =>
       createElement(
         Form.Item,
-        { key: name, name, hidden: true },
-        createElement(InputField)
+        {
+          key: name,
+          name,
+          hidden: true,
+          getValueFromEvent: name === 'env' ? getEnvValueFromEvent : undefined
+        },
+        createElement(name === 'env' ? EnvField : InputField)
       )
     )
 });
@@ -283,7 +294,11 @@ const ordinaryCache = {
   ram_size: 16
 };
 
-const renderForm = async (savedPD = false, catalog = false) => {
+const renderForm = async (
+  savedPD = false,
+  catalog = false,
+  env?: Record<string, string>
+) => {
   const root = createRoot(dom.window.document.getElementById('root')!);
   const ref: any = { current: null };
   const submitted = mock.fn(clone);
@@ -302,6 +317,7 @@ const renderForm = async (savedPD = false, catalog = false) => {
               replicas: 1,
               source: 'local_path',
               name: 'model',
+              env,
               roles: savedPD ? createDefaultRoles() : null,
               disaggregation: savedPD
                 ? { mode: 'vllm-nixl', vendor: 'NVIDIA' }
@@ -359,6 +375,8 @@ const renderForm = async (savedPD = false, catalog = false) => {
     switchChecked,
     panelVisible,
     applyCatalogSpec,
+    editEnv: (env: Record<string, string>) =>
+      act(async () => changeDeploymentEnv(env)),
     submit,
     unmount
   };
@@ -386,6 +404,17 @@ test('a delayed saved-PD catalog response cannot enable PD after it is turned of
   } finally {
     await form.unmount();
     loadCatalog = async () => ({ items: modes });
+  }
+});
+
+test('deployment preserves metadata stored outside registered form fields', async () => {
+  const form = await renderForm();
+  try {
+    const meta = { video: { family: 'minimax_h3' }, custom: 'preserved' };
+    await act(async () => form.ref.current.form.setFieldValue('meta', meta));
+    assert.deepEqual((await form.submit()).meta, meta);
+  } finally {
+    await form.unmount();
   }
 });
 
@@ -498,6 +527,34 @@ test('a PD round trip restores the original ordinary model cache', async () => {
   }
 });
 
+const skipEvaluationEnv = { GPUSTACK_SKIP_MODEL_EVALUATION: '1' };
+
+test('switching PD on preserves deployment variables and switching off keeps edits', async () => {
+  const env = { ...skipEvaluationEnv, VLLM_LOGGING_LEVEL: 'INFO' };
+  const form = await renderForm(false, false, env);
+  try {
+    await form.toggle();
+    assert.deepEqual((await form.submit()).env, env);
+
+    await act(async () => form.ref.current.form.setFieldValue('env', {}));
+    await form.toggle();
+    assert.deepEqual((await form.submit()).env, {});
+  } finally {
+    await form.unmount();
+  }
+});
+
+test('editing a saved PD deployment retains its evaluation opt-out', async () => {
+  const form = await renderForm(true, false, skipEvaluationEnv);
+  try {
+    assert.deepEqual((await form.submit()).env, skipEvaluationEnv);
+    await form.toggle();
+    assert.deepEqual((await form.submit()).env, skipEvaluationEnv);
+  } finally {
+    await form.unmount();
+  }
+});
+
 test('pending enable cleanup cannot erase cache edited after quickly disabling PD', async (context) => {
   const form = await renderForm();
   context.mock.timers.enable({ apis: ['setTimeout'] });
@@ -601,6 +658,98 @@ const assertSpecBPayload = (
   assert.equal(payload.disaggregation, null);
 };
 
+test('a catalog spec carries its declared env through enabling PD', async () => {
+  const form = await renderForm(false, true);
+  try {
+    const spec = catalogSpec('A');
+    const env = { ...spec.env, ...skipEvaluationEnv };
+    await form.applyCatalogSpec({ ...spec, env });
+    assert.deepEqual(form.values().env, env);
+    await form.toggle();
+    assert.deepEqual((await form.submit()).env, env);
+  } finally {
+    await form.unmount();
+  }
+});
+
+test('changing PD catalog specs drops an untouched opt-out from the old spec', async () => {
+  const form = await renderForm(false, true);
+  const specA = catalogSpec('A');
+  const specB = catalogSpec('B');
+  try {
+    await form.applyCatalogSpec({
+      ...specA,
+      env: { ...specA.env, ...skipEvaluationEnv }
+    });
+    await form.toggle();
+    await form.editEnv({ ...form.values().env, USER_VARIABLE: 'kept' });
+    await form.applyCatalogSpec(specB);
+    assert.deepEqual((await form.submit()).env, { USER_VARIABLE: 'kept' });
+
+    await form.toggle();
+    assert.deepEqual((await form.submit()).env, {
+      ...specB.env,
+      USER_VARIABLE: 'kept'
+    });
+  } finally {
+    await form.unmount();
+  }
+});
+
+test('editing the log level does not keep a backend version opt-out across specs', async () => {
+  const form = await renderForm(false, true);
+  const specB = catalogSpec('B');
+  const versionEnv = { ...skipEvaluationEnv, LOG_LEVEL: 'info' };
+  try {
+    await form.applyCatalogSpec(catalogSpec('A'));
+    // Backend version selection writes its default environment programmatically.
+    await act(async () =>
+      form.ref.current.form.setFieldValue('env', versionEnv)
+    );
+    await form.editEnv({ ...versionEnv, LOG_LEVEL: 'debug' });
+    assert.deepEqual(form.values().env, {
+      ...skipEvaluationEnv,
+      LOG_LEVEL: 'debug'
+    });
+
+    await form.applyCatalogSpec(specB);
+    assert.deepEqual(form.values().env, specB.env);
+    assert.deepEqual((await form.submit()).env, specB.env);
+
+    const specEnv = { ...specB.env, GPUSTACK_SKIP_MODEL_EVALUATION: '0' };
+    await form.applyCatalogSpec({ ...specB, env: specEnv });
+    assert.deepEqual(form.values().env, specEnv);
+    assert.deepEqual((await form.submit()).env, specEnv);
+  } finally {
+    await form.unmount();
+  }
+});
+
+test('deleting a catalog opt-out in PD survives reloading the spec and disabling PD', async () => {
+  const form = await renderForm(false, true);
+  try {
+    await form.applyCatalogSpec(catalogSpec('A'));
+    await form.toggle();
+    const spec = catalogSpec('B');
+    const specWithOptOut = {
+      ...spec,
+      env: { ...spec.env, ...skipEvaluationEnv }
+    };
+    await form.applyCatalogSpec(specWithOptOut);
+    assert.deepEqual((await form.submit()).env, skipEvaluationEnv);
+    await form.editEnv({});
+    await form.applyCatalogSpec(specWithOptOut);
+    assert.deepEqual((await form.submit()).env, {});
+
+    await form.toggle();
+    assert.deepEqual((await form.submit()).env, spec.env);
+    await form.applyCatalogSpec(specWithOptOut);
+    assert.deepEqual((await form.submit()).env, spec.env);
+  } finally {
+    await form.unmount();
+  }
+});
+
 test('replacing a catalog spec while PD is on restores the new ordinary settings', async () => {
   const form = await renderForm(false, true);
   const specB = catalogSpec('B');
@@ -617,6 +766,31 @@ test('replacing a catalog spec while PD is on restores the new ordinary settings
     assert.equal(form.switchChecked(), 'false');
     assert.deepEqual(modelValues(form.values()), modelValues(specB));
     assertSpecBPayload(await form.submit(), specB);
+  } finally {
+    await form.unmount();
+  }
+});
+
+test('changing the catalog spec in PD retains the manually entered opt-out', async () => {
+  const form = await renderForm(false, true);
+  try {
+    await form.applyCatalogSpec(catalogSpec('A'));
+    await form.toggle();
+    await form.editEnv(skipEvaluationEnv);
+    const specB = catalogSpec('B');
+    await form.applyCatalogSpec(specB);
+    assert.deepEqual((await form.submit()).env, skipEvaluationEnv);
+
+    await form.applyCatalogSpec({
+      ...specB,
+      env: { ...specB.env, GPUSTACK_SKIP_MODEL_EVALUATION: '0' }
+    });
+    assert.deepEqual((await form.submit()).env, skipEvaluationEnv);
+    await form.toggle();
+    assert.deepEqual((await form.submit()).env, {
+      ...specB.env,
+      ...skipEvaluationEnv
+    });
   } finally {
     await form.unmount();
   }

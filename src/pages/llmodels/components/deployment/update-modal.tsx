@@ -2,6 +2,8 @@ import { PageAction } from '@/config';
 import { PageActionType } from '@/config/types';
 import { ColumnWrapper, GSDrawer, ModalFooter } from '@gpustack/core-ui';
 import { useIntl } from '@umijs/max';
+import { message } from 'antd';
+import { isAxiosError } from 'axios';
 import _ from 'lodash';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -227,32 +229,6 @@ const UpdateModal: React.FC<AddModalProps> = (props) => {
   };
 
   useEffect(() => {
-    const initGPUSelector = async () => {
-      const gpuOptions = await formRef.current?.getGPUOptionList({
-        clusterId: formData.cluster_id
-      });
-      const gpuSelector = generateGPUSelector(formData, gpuOptions);
-      formRef.current?.setFieldsValue(gpuSelector);
-      // The roles need the same lift, and for the same reason: the drawer
-      // opens before this fetch returns, so their ids are still flat and the
-      // cascader has nothing to match them against. Only the model level was
-      // re-hydrated here, which is why a role's GPU selector opened blank over
-      // a selection that was really stored.
-      const roles = rehydrateRoleGpuIds(formData?.roles as any, gpuOptions);
-      if (roles) {
-        formRef.current?.setFieldsValue({ roles });
-      }
-    };
-
-    if (open && formData) {
-      setTimeout(() => {
-        setOriginalFormData();
-        initGPUSelector();
-        formRef.current?.getBackendOptions?.({
-          cluster_id: formData.cluster_id
-        });
-      }, 100);
-    }
     if (!open) {
       checkTokenRef.current?.cancel?.();
       originFormData.current = null;
@@ -260,7 +236,69 @@ const UpdateModal: React.FC<AddModalProps> = (props) => {
         show: false,
         message: ''
       });
+      return;
     }
+    if (!formData) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    const initGPUSelector = async () => {
+      const form = formRef.current;
+      if (!form) {
+        return;
+      }
+      const gpuOptions = await form
+        .getGPUOptionList({ clusterId: formData.cluster_id, signal })
+        .catch((error: unknown) => {
+          // The global request handler already reports HTTP errors.
+          if (
+            signal.aborted ||
+            (isAxiosError(error) && error.response?.status)
+          ) {
+            return;
+          }
+          message.error(
+            intl.formatMessage({ id: 'models.form.gpus.loadFailed' })
+          );
+        });
+      if (!gpuOptions || signal.aborted) {
+        return;
+      }
+      const gpuSelector = generateGPUSelector(formData, gpuOptions);
+      form.setFieldsValue(gpuSelector);
+      // The roles need the same lift, and for the same reason: the drawer
+      // opens before this fetch returns, so their ids are still flat and the
+      // cascader has nothing to match them against. Only the model level was
+      // re-hydrated here, which is why a role's GPU selector opened blank over
+      // a selection that was really stored.
+      //
+      // Read the roles from the LIVE form, not from `formData`: the PD recipe
+      // seeds the role parameter and env lists while this request is in
+      // flight, and `formData` is the snapshot taken when the drawer opened.
+      // Writing that snapshot back drops the seeded rows (and the `__injected`
+      // record they are compared against), which is what made the defaults
+      // flash and then disappear once the inventory settled.
+      const currentRoles = form.getFieldsValue(true)?.roles;
+      const roles = rehydrateRoleGpuIds(currentRoles, gpuOptions);
+      if (roles) {
+        form.setFieldsValue({ roles });
+      }
+    };
+
+    const timer = setTimeout(() => {
+      setOriginalFormData();
+      initGPUSelector();
+      formRef.current?.getBackendOptions?.({
+        cluster_id: formData.cluster_id
+      });
+    }, 100);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [open, formData]);
 
   console.log('realAction===', realAction, action);

@@ -69,6 +69,8 @@ export default {
 <span class="bold-text">ln -s /path/to/neuware /usr/local/neuware</span>.`,
   'clusters.addworker.hygonNotes-02':
     'Cihaz algılama başarısız olursa, <span class="bold-text">--env ROCM_SMI_LIB_PATH=/opt/hyhal/lib</span> parametresini kaldırmayı deneyin.',
+  'clusters.addworker.ascendNotes':
+    'Ascend A5 (Ascend 950) kullanıyorsanız, GPUStack\'in <span class="bold-text">/etc/hccl_rootinfo.json</span> ve <span class="bold-text">/lib/route.conf</span> gibi ana makine yapılandırma dosyalarını inceleyebilmesi için ana makine kök dizini <span class="bold-text">/</span> yolunu salt okunur bağlamak üzere <span class="bold-text">--volume /:/host:ro</span> ekleyin. Host RoCE kullanıyorsanız, ana makinenin <span class="bold-text">/etc/hixlep</span> dizinini de <span class="bold-text">--volume /etc/hixlep:/etc/hixlep:ro</span> ile salt okunur bağlayın.',
   'clusters.addworker.selectCluster': 'Küme Seç',
   'clusters.addworker.selectCluster.tips':
     '<span class="bold-text">Docker dışı</span> kümeler için lütfen Kümeler sayfasından küme kaydı oluşturun veya işçi havuzlarını yönetin.',
@@ -100,9 +102,11 @@ export default {
   'clusters.addworker.enterWorkerAddress': 'İşçi düğüm harici adresini girin',
   'clusters.addworker.enterWorkerAddress.error':
     'Lütfen işçi düğüm harici adresini girin.',
-  'clusters.addworker.rdma': 'RDMA / InfiniBand',
-  'clusters.addworker.rdma.tips':
-    'Çalışan düğümde InfiniBand/RoCE ağ kartları varsa etkinleştirin. Düğümler arası KV önbellek aktarımı için gereklidir.',
+  'clusters.addworker.kvTransferInterface.tips':
+    'Yerleşik vLLM NIXL ve SGLang NIXL dağıtımları için geçerlidir. Worker birden fazla ağ arayüzüne sahipse KV aktarımında kullanılacak arayüzü belirtin.',
+  'clusters.addworker.findRdmaPorts': 'RDMA portlarını bul',
+  'clusters.addworker.rdmaPorts.tips':
+    'Komutu Worker ana makinesinde çalıştırın ve KV aktarımı için kullanılacak etkin HCA portlarını yapıştırın. Birden fazla portu virgülle ayırın.',
   'clusters.addworker.extraVolume': 'Ek Birim Bağlama',
   'clusters.addworker.cacheVolume': 'Model Önbellek Birimi Bağlama',
   'clusters.addworker.cacheVolume.tips':

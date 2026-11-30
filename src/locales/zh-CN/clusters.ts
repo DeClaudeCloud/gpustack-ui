@@ -67,6 +67,8 @@ export default {
   <span class="bold-text">ln -s /path/to/neuware /usr/local/neuware</span>。`,
   'clusters.addworker.hygonNotes-02':
     '如果未能检测到设备，请尝试移除 <span class="bold-text">--env ROCM_SMI_LIB_PATH=/opt/hyhal/lib</span>。',
+  'clusters.addworker.ascendNotes':
+    '如果使用昇腾 A5（Ascend 950），请添加 <span class="bold-text">--volume /:/host:ro</span> 将宿主机根目录 <span class="bold-text">/</span> 以只读方式挂载到容器，以便 GPUStack 检查 <span class="bold-text">/etc/hccl_rootinfo.json</span> 和 <span class="bold-text">/lib/route.conf</span> 等宿主机配置文件；如果使用 Host RoCE，还需要添加 <span class="bold-text">--volume /etc/hixlep:/etc/hixlep:ro</span> 只读挂载主机的 <span class="bold-text">/etc/hixlep</span>。',
   'clusters.addworker.selectCluster': '选择集群',
   'clusters.addworker.selectCluster.tips':
     '<span class="bold-text">非 Docker</span> 集群请前往集群页面注册集群或管理节点池。',
@@ -97,9 +99,11 @@ export default {
   'clusters.addworker.enterWorkerIP.error': '请输入节点 IP',
   'clusters.addworker.enterWorkerAddress': '输入节点外部地址',
   'clusters.addworker.enterWorkerAddress.error': '请输入节点外部地址',
-  'clusters.addworker.rdma': 'RDMA / InfiniBand',
-  'clusters.addworker.rdma.tips':
-    '若该节点配有 InfiniBand/RoCE 网卡则开启，跨节点 KV 缓存传输需要。',
+  'clusters.addworker.kvTransferInterface.tips':
+    '适用于内置的 vLLM NIXL 和 SGLang NIXL 部署。节点有多张网卡时，请指定用于 KV 传输的网卡。',
+  'clusters.addworker.findRdmaPorts': '查询 RDMA 端口',
+  'clusters.addworker.rdmaPorts.tips':
+    '在节点宿主机运行此命令，填写用于 KV 传输的活跃 HCA 端口。多个端口用逗号分隔。',
   'clusters.addworker.extraVolume': '额外卷挂载',
   'clusters.addworker.cacheVolume': '缓存卷挂载',
   'clusters.addworker.cacheVolume.tips':

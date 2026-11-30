@@ -1,31 +1,25 @@
 import { PageAction } from '@/config';
+import CategorySelect from '@/pages/_components/category-select';
 import DocLink from '@/pages/_components/doc-link';
 import { genericReferLink } from '@/pages/model-routes/config';
-import {
-  CheckboxField,
-  LabelSelector,
-  Select as SealSelect
-} from '@gpustack/core-ui';
+import { CheckboxField, LabelSelector } from '@gpustack/core-ui';
 import { useIntl } from '@umijs/max';
 import { Form } from 'antd';
 import _ from 'lodash';
 import { useMemo } from 'react';
-import { modelCategories } from '../config';
 import { useFormContext } from '../config/form-context';
 import { FormData } from '../config/types';
 import { backendOptionsMap } from '../constants/backend-parameters';
 import BackendParametersList from './backend-parameters-list';
 import ModelLoraList from './model-lora-list';
 
-/**
- * @param pdActive Whether PD is on. When it is, this card drops its
- *   model-level backend parameters and env: every role carries its own pair,
- *   so keeping these here showed the same two controls twice and the role
- *   card's "Same as model" pointed back at a copy nobody should be filling.
- *   The values are cleared by the mount site (`clearModelParams`), not just
- *   hidden — see the effect's declaration for why.
- */
-const AdvanceConfig = ({ pdActive }: { pdActive?: boolean } = {}) => {
+const AdvanceConfig = ({
+  pdActive,
+  getEnvValueFromEvent
+}: {
+  pdActive?: boolean;
+  getEnvValueFromEvent?: (env: FormData['env']) => FormData['env'];
+} = {}) => {
   const intl = useIntl();
   const form = Form.useFormInstance();
   const backend = Form.useWatch('backend', form);
@@ -89,32 +83,24 @@ const AdvanceConfig = ({ pdActive }: { pdActive?: boolean } = {}) => {
           scrollMarginTop: 200
         }}
       >
-        <SealSelect
+        <CategorySelect
           allowNull
           label={intl.formatMessage({
             id: 'models.form.categories'
           })}
-          options={modelCategories}
-        ></SealSelect>
+          emptyOption="auto"
+        />
       </Form.Item>
-      {!pdActive && (
-        <>
-          <BackendParametersList></BackendParametersList>
-          <Form.Item<FormData> name="env">
-            <LabelSelector
-              label={intl.formatMessage({
-                id: 'models.form.env'
-              })}
-              btnText={intl.formatMessage({ id: 'common.button.vars' })}
-              onBlur={handleEnvSelectorOnBlur}
-              onDelete={handleDeleteEnvSelector}
-            ></LabelSelector>
-          </Form.Item>
-          {/* GPUStack does not support LoRA under PD. The form clears these
-              adapters and submits an empty list while their control is hidden. */}
-          <ModelLoraList></ModelLoraList>
-        </>
-      )}
+      {!pdActive && <BackendParametersList />}
+      <Form.Item<FormData> name="env" getValueFromEvent={getEnvValueFromEvent}>
+        <LabelSelector
+          label={intl.formatMessage({ id: 'models.form.env' })}
+          btnText={intl.formatMessage({ id: 'common.button.vars' })}
+          onBlur={handleEnvSelectorOnBlur}
+          onDelete={handleDeleteEnvSelector}
+        />
+      </Form.Item>
+      {!pdActive && <ModelLoraList />}
       {(backend === backendOptionsMap.custom ||
         !currentBackendOptions?.isBuiltIn) && (
         <Form.Item<FormData>
