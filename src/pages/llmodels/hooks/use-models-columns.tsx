@@ -327,6 +327,7 @@ const useModelsColumns = ({
         title: intl.formatMessage({ id: 'common.table.name' }),
         dataIndex: 'name',
         key: 'name',
+        hideable: false,
         sorter: tableSorter(1),
         span: 5,
         minWidth: 220,
@@ -367,10 +368,12 @@ const useModelsColumns = ({
         minWidth: 140,
         render: (text: string, record: ListItem) => (
           <span className="flex flex-column" style={{ width: '100%' }}>
-            {
-              clusterList.find((item) => item.value === record.cluster_id)
-                ?.label
-            }
+            <AutoTooltip ghost>
+              {
+                clusterList.find((item) => item.value === record.cluster_id)
+                  ?.label
+              }
+            </AutoTooltip>
           </span>
         )
       },
@@ -532,8 +535,9 @@ const useModelsColumns = ({
         title: intl.formatMessage({ id: 'common.table.operation' }),
         key: 'operation',
         dataIndex: 'operation',
-        span: 3,
-        minWidth: 100,
+        hideable: false,
+        resizable: false,
+        width: 150,
         render: (text: any, record: ListItem) => (
           <DropdownButtons
             items={setModelActionList(record)}

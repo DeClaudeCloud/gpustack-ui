@@ -444,6 +444,7 @@ const useWorkerColumns = ({
       {
         title: intl.formatMessage({ id: 'common.table.name' }),
         dataIndex: 'name',
+        hideable: false,
         minWidth: 150,
         sorter: tableSorter(1),
         render: (text: string, record: ListItem) => (
@@ -612,7 +613,9 @@ const useWorkerColumns = ({
         // reconciliation. The value itself is unused here.
         dataIndex: 'operation',
         key: 'operation',
-        width: 110,
+        hideable: false,
+        resizable: false,
+        width: 150,
         render: (_text: any, record: ListItem) => (
           <DropdownButtons
             items={setActions(record)}

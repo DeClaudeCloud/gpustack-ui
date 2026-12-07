@@ -1,28 +1,28 @@
 // columns.ts
 import { tableSorter } from '@/config/settings';
 import { usePluginListColumns } from '@/plugins/list-extra-columns';
-import { AutoTooltip } from '@gpustack/core-ui';
+import { AutoTooltip, type TableColumnProps } from '@gpustack/core-ui';
 import { useIntl } from '@umijs/max';
 import { Typography } from 'antd';
-import { ColumnsType } from 'antd/es/table';
 import { useMemo } from 'react';
 import RowActions from '../components/row-actions';
 import { BenchmarkListItem as ListItem } from '../config/types';
 const useBenchmarkColumns = (params: {
   sortOrder: string[];
-  columns: ColumnsType<ListItem>;
+  columns: TableColumnProps[];
   handleSelect: (val: string, record: ListItem) => void;
   onCellClick?: (record: ListItem, dataIndex: string) => void;
-}): ColumnsType<ListItem> => {
+}): TableColumnProps[] => {
   const intl = useIntl();
   const { onCellClick, handleSelect, columns } = params;
   const pluginCols = usePluginListColumns('benchmarks');
 
   return useMemo(() => {
-    const pluginRendered = pluginCols.map((c) => ({
+    const pluginRendered: TableColumnProps[] = pluginCols.map((c) => ({
       title: intl.formatMessage({ id: c.titleId }),
+      dataIndex: c.key,
       key: c.key,
-      ellipsis: { showTitle: false },
+      minWidth: 120,
       render: (_text: any, record: ListItem) => c.render(record)
     }));
     return [
@@ -32,7 +32,10 @@ const useBenchmarkColumns = (params: {
             {intl.formatMessage({ id: 'common.table.name' })}
           </AutoTooltip>
         ),
+        settingTitle: intl.formatMessage({ id: 'common.table.name' }),
         dataIndex: 'name',
+        hideable: false,
+        minWidth: 160,
         sorter: tableSorter(1),
         render: (text: string, record) => (
           <AutoTooltip ghost minWidth={20} title={text}>
@@ -53,8 +56,11 @@ const useBenchmarkColumns = (params: {
             {intl.formatMessage({ id: 'common.table.operation' })}
           </Typography.Text>
         ),
+        settingTitle: intl.formatMessage({ id: 'common.table.operation' }),
         dataIndex: 'operations',
-        width: 140,
+        hideable: false,
+        resizable: false,
+        width: 150,
         render: (value: string, record: ListItem) => (
           <RowActions record={record} handleSelect={handleSelect}></RowActions>
         )

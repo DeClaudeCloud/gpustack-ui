@@ -206,8 +206,10 @@ const useAccessColumns = ({
       {
         title: intl.formatMessage({ id: 'common.table.name' }),
         dataIndex: 'name',
+        hideable: false,
         sorter: tableSorter(1),
         span: 5,
+        minWidth: 200,
         render: (text: string, record: RouteItem) => (
           <span className="flex-center" style={{ maxWidth: '100%' }}>
             <AutoTooltip ghost title={text}>
@@ -222,6 +224,7 @@ const useAccessColumns = ({
         title: intl.formatMessage({ id: 'routes.table.routeTargets' }),
         dataIndex: 'targets',
         span: targetsSpan,
+        minWidth: 100,
         render: (value: number, record: RouteItem) => (
           <span>
             {record.ready_targets} / {value}
@@ -286,7 +289,9 @@ const useAccessColumns = ({
       {
         title: intl.formatMessage({ id: 'common.table.operation' }),
         dataIndex: 'operations',
-        span: 4,
+        hideable: false,
+        resizable: false,
+        width: 150,
         render: (value: string, record: RouteItem) => (
           <DropdownButtons
             items={filterActions(record) as MenuProps['items']}

@@ -177,8 +177,10 @@ const useClusterColumns = (
       {
         title: intl.formatMessage({ id: 'common.table.name' }),
         dataIndex: 'name',
+        hideable: false,
         sorter: tableSorter(1),
         span: 3,
+        minWidth: 160,
         render: (text: string, record: ClusterListItem) => (
           <>
             <AutoTooltip ghost title={text} minWidth={20}>
@@ -223,6 +225,7 @@ const useClusterColumns = (
         dataIndex: 'models',
         sorter: tableSorter(4),
         span: spans.deployments,
+        minWidth: 100,
         maxWidth: 150,
         render: (value: number) => <span>{value}</span>
       },
@@ -268,9 +271,9 @@ const useClusterColumns = (
       {
         title: intl.formatMessage({ id: 'common.table.operation' }),
         dataIndex: 'operations',
-        span: 3,
-        maxWidth: 160,
-        minWidth: 100,
+        hideable: false,
+        resizable: false,
+        width: 150,
         render: (value: string, record: ClusterListItem) => (
           <DropdownButtons
             items={setActionsItems(record)}

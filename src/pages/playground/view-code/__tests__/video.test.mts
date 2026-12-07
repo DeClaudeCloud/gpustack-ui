@@ -191,6 +191,47 @@ ${code}
   }
 });
 
+const hasZsh = spawnSync('zsh', ['-c', 'exit 0']).status === 0;
+
+test(
+  'the video API curl example runs under zsh, where status is read-only',
+  { skip: !hasZsh },
+  () => {
+    const directory = mkdtempSync(join(tmpdir(), 'video-zsh-'));
+    try {
+      const parameters = buildVideoParameters(
+        { model: 'video-model' },
+        'A city'
+      );
+      const code = generateVideoCurlCode({
+        api: '/v1/videos',
+        parameters
+      });
+      const script = `
+set -e
+curl() {
+  printf '{"id":"video-1","status":"completed"}'
+}
+jq() {
+  for field; do :; done
+  case "$field" in
+    .id) printf 'video-1' ;;
+    .status) printf 'completed' ;;
+  esac
+}
+${code}
+`;
+      const result = spawnSync('zsh', ['-c', script], {
+        cwd: directory,
+        encoding: 'utf8'
+      });
+      assert.equal(result.status, 0, result.stderr);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
+);
+
 test('the curl upload accepts a reference filename with spaces, commas and semicolons', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'video-upload-'));
   const image = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2]);

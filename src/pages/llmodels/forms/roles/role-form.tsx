@@ -23,6 +23,8 @@ interface RoleFormProps {
   cacheDisabledReason?: string;
   /** What the mode injects into this role — `mode.roles[<name>]`. Read-only. */
   injection?: PDRoleInjection;
+  /** Keep legacy PD model-level scheduling migration while blocking stale seeds after PD toggle clear. */
+  seedSchedulingFromModel?: boolean;
 }
 
 /**
@@ -40,7 +42,8 @@ const RoleForm: React.FC<RoleFormProps> = ({
   cacheDisabledReason,
   injection,
   mode,
-  role
+  role,
+  seedSchedulingFromModel = true
 }) => {
   const intl = useIntl();
   const form = Form.useFormInstance();
@@ -245,6 +248,11 @@ const RoleForm: React.FC<RoleFormProps> = ({
         group={OverrideGroupMap.Scheduling}
         index={index}
         alwaysOpen
+        // Disabled after toggling PD on (when model-level scheduling was
+        // cleared and `preserve={false}` may restore stale `initialValues`),
+        // while preserved for legacy PD deployments that still carry
+        // model-level selectors on open.
+        seedFromModel={seedSchedulingFromModel}
       >
         <ScheduleTypeForm namePrefix={['roles', index]}></ScheduleTypeForm>
       </OverrideSection>
