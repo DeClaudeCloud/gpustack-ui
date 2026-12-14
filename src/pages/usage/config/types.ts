@@ -202,6 +202,248 @@ export type UsageExportEstimate = {
   effective_format?: 'csv' | 'xlsx';
 };
 
+// --- Request details: one row per request (the per-request audit list) ---
+
+// One referenced entity on a detail row. ``id`` is the stable key and
+// survives the entity's deletion; ``name`` is the row's display snapshot.
+export interface UsageDetailsEntity {
+  id: number;
+  name: string | null;
+  user_id?: number | null;
+  user_name?: string | null;
+  deleted: boolean;
+}
+
+export type UsageDetailsOperation =
+  | 'completion'
+  | 'chat_completion'
+  | 'embedding'
+  | 'rerank'
+  | 'image_generation'
+  | 'audio_speech'
+  | 'audio_transcription';
+
+export interface UsageDetailsItem {
+  id: number;
+  // When the request finished, or when the row was written.
+  time: string;
+  started_at: string | null;
+  completed_at: string | null;
+  // ``completed_at - started_at`` in ms; null when either stamp is missing.
+  duration_ms: number | null;
+  // Two values only: 200 succeeded, 500 failed / interrupted.
+  status_code: number;
+  completed: boolean;
+  request_id: string | null;
+  upstream_response_id: string | null;
+  operation: UsageDetailsOperation | null;
+  // The endpoint that was called; present even when ``operation`` is not.
+  request_path: string | null;
+  // The HTTP method (``POST``), upper-cased at the gateway; null on rows
+  // recorded before it was captured.
+  request_method: string | null;
+  // Caller-supplied attribution (the configured attributionHeaders), e.g.
+  // ``{ user-agent: 'curl/8.4.0' }``. Empty when the request carried none.
+  tags: Record<string, string>;
+  model_id: number | null;
+  // The deployment that served the request.
+  model_name: string;
+  route: UsageDetailsEntity | null;
+  api_key: UsageDetailsEntity | null;
+  user: UsageDetailsEntity | null;
+  // The consumer tenant (the API key's owner); null for keyless traffic.
+  organization: UsageDetailsEntity | null;
+  provider_name: string | null;
+  provider_type: string | null;
+  cluster_name: string | null;
+  input_tokens: number;
+  input_cached_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  // Image generation carries no tokens: it is metered in the images it
+  // produced and the pixels they cover. Zero on every other request.
+  image_count: number;
+  image_pixels: number;
+  // Streaming only; null on the non-streaming path.
+  ttft_ms: number | null;
+  // Read from the archive table — past the hot-table retention window.
+  archived: boolean;
+}
+
+// Totals over the whole filtered set, not the current page.
+export interface UsageDetailsSummary {
+  requests: number;
+  failed_requests: number;
+  input_tokens: number;
+  input_cached_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  image_count: number;
+  image_pixels: number;
+}
+
+export interface UsageDetailsResponse {
+  pagination: {
+    page: number;
+    perPage: number;
+    total: number;
+    totalPage: number;
+  };
+  summary: UsageDetailsSummary;
+  items: UsageDetailsItem[];
+}
+
+// Filter options derived from the rows the caller can see in the date range.
+// ``users`` is empty in self scope (backend-gated).
+export interface UsageDetailsMeta {
+  routes: UsageDetailsEntity[];
+  api_keys: UsageDetailsEntity[];
+  users: UsageDetailsEntity[];
+  // Deployment names, external providers and clusters seen in the rows.
+  models: string[];
+  providers: UsageDetailsEntity[];
+  clusters: UsageDetailsEntity[];
+  // The codes that actually appear, for the status filter's captions.
+  status_codes: number[];
+  // One entry per distinct ``key: value`` pair in the visible rows.
+  tags: UsageDetailsTagOption[];
+  // The server bounds the pairs it reads (the values are caller-supplied, so
+  // one client can make every pair distinct). True when ``tags`` is a subset:
+  // a value that is not offered can still be typed and still matches rows.
+  tags_truncated: boolean;
+}
+
+export interface UsageDetailsTagOption {
+  key: string;
+  value: string;
+}
+
+// The filters every details endpoint shares. A detail row IS the entity, so
+// these are plain single-valued ids — unlike the breakdown's identity
+// snapshots. ``scope`` is always sent: the export treats an explicit ``all``
+// from a non-manager as a refusal rather than downgrading it.
+export type UsageDetailsFilters = {
+  start_date: string;
+  end_date: string;
+  scope: string;
+  route_id?: number;
+  // The deployment by name: the id is optional on the row, the name is not.
+  model_name?: string;
+  provider_id?: number;
+  cluster_id?: number;
+  api_key_id?: number;
+  user_id?: number;
+  request_id?: string;
+  operation?: UsageDetailsOperation;
+  request_path?: string;
+  // Exact, folded to upper case server-side.
+  request_method?: string;
+  // One tag to match; the value may be a glob. Both or neither.
+  tag_key?: string;
+  tag_value?: string;
+  // ``success`` is 2xx, ``failure`` 4xx and up; ``status_code`` is one
+  // exact code instead.
+  status?: UsageDetailsStatus;
+  status_code?: number;
+};
+
+export type UsageDetailsStatus = 'success' | 'failure';
+
+export type UsageDetailsListParams = UsageDetailsFilters & {
+  page: number;
+  perPage: number;
+};
+
+// --- My requests: a user's own requests over the usage details rows ---
+
+// The caller's own API key a request was made with: never its access key,
+// and not the user it belongs to, who is the caller.
+export interface UsageRequestKey {
+  id: number;
+  name: string | null;
+  deleted: boolean;
+}
+
+// One of the caller's own requests. What a usage-detail row also carries —
+// the deployment, provider and cluster behind the name that was asked for,
+// the consumer tenant, the user, the key's access key — is not in this type
+// on purpose: the server's own type leaves it out, and this mirrors that.
+export interface UsageRequestItem {
+  request_id: string | null;
+  upstream_response_id: string | null;
+  // When the request finished, or when the row was written.
+  time: string;
+  started_at: string | null;
+  completed_at: string | null;
+  duration_ms: number | null;
+  // Two values only: 200 succeeded, 500 failed / interrupted.
+  status_code: number;
+  completed: boolean;
+  operation: UsageDetailsOperation | null;
+  request_path: string | null;
+  request_method: string | null;
+  // The attribution headers the caller sent. Empty when there were none.
+  tags: Record<string, string>;
+  // The name the caller addressed: the route's, or the deployment's for a
+  // direct call.
+  model: string;
+  api_key: UsageRequestKey | null;
+  input_tokens: number;
+  input_cached_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  image_count: number;
+  image_pixels: number;
+  ttft_ms: number | null;
+}
+
+export interface UsageRequestsResponse {
+  pagination: {
+    page: number;
+    perPage: number;
+    total: number;
+    totalPage: number;
+  };
+  summary: UsageDetailsSummary;
+  items: UsageRequestItem[];
+}
+
+// Options derived from the caller's own rows in the date range. There is no
+// route, provider, cluster or user to pick from.
+export interface UsageRequestsMeta {
+  api_keys: UsageRequestKey[];
+  // The names the list shows, which is what ``model_name`` matches on.
+  models: string[];
+  status_codes: number[];
+  tags: UsageDetailsTagOption[];
+  // ``tags`` is a bounded subset; see ``UsageDetailsMeta.tags_truncated``.
+  tags_truncated: boolean;
+}
+
+// What a user narrows their own requests with. The server refuses the
+// audit list's other filters (another user, the route, the provider, the
+// cluster) and any unknown parameter, so nothing else may be sent. ``scope``
+// is never sent: the rows are the caller's own, always.
+export type UsageRequestsFilters = {
+  start_date: string;
+  end_date: string;
+  api_key_id?: number;
+  model_name?: string;
+  request_id?: string;
+  operation?: UsageDetailsOperation;
+  request_path?: string;
+  request_method?: string;
+  status?: UsageDetailsStatus;
+  status_code?: number;
+  tag_key?: string;
+  tag_value?: string;
+};
+
+export type UsageRequestsListParams = UsageRequestsFilters & {
+  page: number;
+  perPage: number;
+};
+
 // Structured payload on an over-limit / unsupported-format error, carried in
 // `ErrorResponse.details`. The suggestions are what make the error actionable
 // — "narrow the range" alone is true and useless.

@@ -1,4 +1,5 @@
 import type { Snapshot } from './detail-types';
+import type { BenchmarkImageDataset } from './image-dataset';
 
 export interface ThroughputDeclineEvidence {
   threshold_percent: number;
@@ -88,6 +89,29 @@ export interface GPUSnapshot {
   core_total: number;
 }
 
+export interface BenchmarkConfig {
+  name: string;
+  description?: string;
+  dataset_name: string;
+  profile?: string;
+  target_mode?: string;
+  source?: {
+    model_name?: string;
+    model_instance_name?: string;
+    route_name?: string;
+  };
+  // Workload fields pass through to the server without form conversions.
+  [key: string]: unknown;
+}
+
+export interface BenchmarkImport extends BenchmarkConfig {
+  target: {
+    model_id: number;
+    model_instance_name?: string;
+    route_name?: string;
+  };
+}
+
 export interface FormData {
   name: string;
   profile: string;
@@ -106,6 +130,7 @@ export interface FormData {
   // measurements, so the one the user picked from the list is the one to send.
   route_name?: string;
   dataset_name: string;
+  dataset_image?: BenchmarkImageDataset | null;
   // Controls the optional ShareGPT token settings in the form only.
   sharegpt_filter_enabled?: boolean;
   dataset_input_tokens: number | null;
@@ -159,6 +184,7 @@ export interface FormData {
   // Shared prefix (system prompt / RAG context, prefix-cache reuse)
   prefix_buckets?: PrefixBucket[];
   // Advanced
+  env?: Record<string, string> | null;
   turns?: number;
   // Nullable on purpose: clearing the field must send an explicit null (an
   // omitted key would leave the stored value in place on edit). The form seeds

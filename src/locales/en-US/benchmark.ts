@@ -1,4 +1,50 @@
 export default {
+  'benchmark.detail.image.textOnlyStage':
+    'This stage sent only text requests, so the Encoder was bypassed.',
+  'benchmark.form.image.dataset': 'Synthetic image and text',
+  'benchmark.form.image.title': 'Image workload',
+  'benchmark.form.image.percent': 'Image requests (%)',
+  'benchmark.form.image.count': 'Images per image request',
+  'benchmark.form.image.format': 'Image format',
+  'benchmark.form.image.resolution': 'Resolution (width × height)',
+  'benchmark.form.image.customResolution': 'Custom',
+  'benchmark.form.image.width': 'Width (px)',
+  'benchmark.form.image.height': 'Height (px)',
+  'benchmark.form.image.textTokens': 'Text input token length',
+  'benchmark.form.image.positiveInteger': 'Enter a positive whole number.',
+  'benchmark.form.image.integerRange':
+    'Enter a whole number from {min} to {max}.',
+  'benchmark.form.image.formatRequired': 'Select an image format.',
+  'benchmark.form.image.tooManyPixels':
+    'Use at most {max, number} pixels per request across all images.',
+  'benchmark.form.image.summary':
+    '{image}% image requests · {text}% text-only · {count} × {format} ({width} × {height}) per image request',
+  'benchmark.form.image.targetUnsupported':
+    'The selected deployment reports that it does not accept images. Select a vision-capable target for this workload.',
+  'benchmark.detail.image.requestType': 'Request type',
+  'benchmark.detail.image.all': 'All',
+  'benchmark.detail.image.image': 'Image and text',
+  'benchmark.detail.image.text': 'Text only',
+  'benchmark.detail.image.noRequests':
+    'This stage has no requests of this type.',
+  'benchmark.detail.image.modalitiesUnavailable':
+    'Request-type statistics are unavailable for this stage.',
+  'benchmark.detail.image.successShare': 'Success rate',
+  'benchmark.detail.image.actualShare': 'Observed image request share',
+  'benchmark.detail.image.count': 'Images sent',
+  'benchmark.detail.image.pixels': 'Image pixels sent',
+  'benchmark.detail.image.bytes': 'Image bytes sent',
+  'benchmark.detail.image.inputTokens': 'Input tokens (including image tokens)',
+  'benchmark.detail.image.textOutputTokenLength':
+    'Text input / output token length',
+  'benchmark.detail.image.stageSeed': 'Image seed used at this point',
+  'benchmark.detail.image.seedPolicy': 'Image seed policy',
+  'benchmark.detail.image.perStageSeed': 'Derived for each measured load point',
+  'benchmark.detail.image.fixedStageSeed':
+    'Same seed across measured load points',
+  'benchmark.detail.image.topology': 'Deployment topology',
+  'benchmark.detail.image.unknownTopology': 'Unknown',
+  'benchmark.detail.image.aggregateTopology': 'Co-located',
   'benchmark.storage.title': 'Archive storage',
   'benchmark.storage.used': 'Saved monitoring data',
   'benchmark.storage.remaining': 'Available capacity',
@@ -183,6 +229,8 @@ export default {
   'benchmark.button.compare': 'Compare',
   'benchmark.table.model': 'Model',
   'benchmark.form.target': 'Benchmark target',
+  'benchmark.form.clone.targetUnavailable':
+    'The original target is currently unavailable. Select an available target to keep these workload settings.',
   'benchmark.table.dataset': 'Dataset',
   'benchmark.table.requestRate': 'Request Rate',
   'benchmark.table.gpu': 'GPU ',
@@ -592,6 +640,13 @@ export default {
   'benchmark.env.runtimeVersion': 'Runtime Version',
   'benchmark.env.driverVersion': 'Driver Version',
   'benchmark.env.cpuCounts': 'CPU Cores',
+  'benchmark.table.export.config': 'Export Config',
+  'benchmark.button.import': 'Import Config',
+  'benchmark.import.select': 'Choose a configuration',
+  'benchmark.import.invalid':
+    'Select a benchmark configuration JSON file exported by GPUStack.',
+  'benchmark.import.review':
+    'Review the workload and environment variables before starting a run. Choose a target on this server.',
   'benchmark.table.export.results': 'Export Results',
   'benchmark.form.nonLlmModel.tips':
     'Benchmarking currently only supports LLM models',
@@ -612,6 +667,7 @@ export default {
   'benchmark.form.targetMode.tips.results':
     "Route puts the server's proxy in the path. At high rates the proxy can saturate before the deployment does and drop requests — and dropped requests never reach the latency numbers, so TTFT / TPOT can look better than they are. Read route-mode results together with the error and incomplete counts.",
   'benchmark.detail.targetMode.route': 'Route (deployment) · {route}',
+  'benchmark.detail.targetMode.router': 'Instance (Router)',
   'benchmark.form.target.route': 'Route',
   'benchmark.form.target.route.empty':
     'No route fronts a servable LLM in this cluster. Deploy a route, or measure an instance instead.',
@@ -765,5 +821,11 @@ export default {
   'benchmark.monitoring.directRouterObservation':
     'This run connects directly to the PD Router and bypasses the GPUStack gateway. Independent ingress TTFT and request latency are not provided; client results and Router/P/D observations remain available.',
   'benchmark.monitoring.directInstanceObservation':
-    'This run connects directly to an instance and bypasses the GPUStack gateway. Client results and instance observations remain available.'
+    'This run connects directly to an instance and bypasses the GPUStack gateway. Client results and instance observations remain available.',
+  'benchmark.form.env.error.invalidKey':
+    'Invalid environment variable name "{key}". Use letters, digits, and underscores, and do not start with a digit.',
+  'benchmark.form.env.error.reservedKey':
+    'Environment variable "{key}" is reserved by GPUStack and cannot be set on benchmarks.',
+  'benchmark.form.env.error.nulValue':
+    'Environment variable "{key}" value must not contain NUL bytes.'
 };

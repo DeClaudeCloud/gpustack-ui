@@ -1,4 +1,49 @@
 export default {
+  'benchmark.detail.image.textOnlyStage':
+    'このステージではテキストリクエストのみを送信したため、Encoder を経由しませんでした。',
+  'benchmark.form.image.dataset': '合成画像とテキスト',
+  'benchmark.form.image.title': '画像ワークロード',
+  'benchmark.form.image.percent': '画像付きリクエストの割合（%）',
+  'benchmark.form.image.count': '画像付きリクエストあたりの画像数',
+  'benchmark.form.image.format': '画像形式',
+  'benchmark.form.image.resolution': '解像度（幅 × 高さ）',
+  'benchmark.form.image.customResolution': 'カスタム',
+  'benchmark.form.image.width': '幅（px）',
+  'benchmark.form.image.height': '高さ（px）',
+  'benchmark.form.image.textTokens': '入力テキストのトークン長',
+  'benchmark.form.image.positiveInteger': '正の整数を入力してください。',
+  'benchmark.form.image.integerRange':
+    '{min} から {max} の整数を入力してください。',
+  'benchmark.form.image.formatRequired': '画像形式を選択してください。',
+  'benchmark.form.image.tooManyPixels':
+    '1 リクエスト内で画像の合計は {max, number} ピクセル以内です。',
+  'benchmark.form.image.summary':
+    '画像付き {image}% · テキストのみ {text}% · 画像付きリクエストあたり {format}（{width} × {height}）{count} 枚',
+  'benchmark.form.image.targetUnsupported':
+    '選択したデプロイは画像入力に対応していません。画像に対応するターゲットを選択してください。',
+  'benchmark.detail.image.requestType': 'リクエストの種類',
+  'benchmark.detail.image.all': 'すべて',
+  'benchmark.detail.image.image': '画像とテキスト',
+  'benchmark.detail.image.text': 'テキストのみ',
+  'benchmark.detail.image.noRequests':
+    'このステージに該当するリクエストはありません。',
+  'benchmark.detail.image.modalitiesUnavailable':
+    'このステージではリクエスト種別の統計を利用できません。',
+  'benchmark.detail.image.successShare': '成功率',
+  'benchmark.detail.image.actualShare': '画像付きリクエストの実測割合',
+  'benchmark.detail.image.count': '送信画像数',
+  'benchmark.detail.image.pixels': '送信画像のピクセル数',
+  'benchmark.detail.image.bytes': '送信画像のバイト数',
+  'benchmark.detail.image.inputTokens': '入力トークン（画像トークンを含む）',
+  'benchmark.detail.image.textOutputTokenLength':
+    '入力テキスト／出力トークン長',
+  'benchmark.detail.image.stageSeed': 'この測定点で使用した画像シード',
+  'benchmark.detail.image.seedPolicy': '画像のシード方針',
+  'benchmark.detail.image.perStageSeed': '測定点ごとに派生',
+  'benchmark.detail.image.fixedStageSeed': '測定点間で同じシードを使用',
+  'benchmark.detail.image.topology': 'デプロイのトポロジー',
+  'benchmark.detail.image.unknownTopology': '不明',
+  'benchmark.detail.image.aggregateTopology': '一体型',
   'benchmark.storage.title': 'アーカイブストレージ',
   'benchmark.storage.used': '保存済みの監視データ',
   'benchmark.storage.remaining': '利用可能容量',
@@ -176,6 +221,8 @@ export default {
   'benchmark.button.compare': '比較',
   'benchmark.table.model': 'モデル',
   'benchmark.form.target': 'ベンチマーク対象',
+  'benchmark.form.clone.targetUnavailable':
+    '元のベンチマーク対象は現在利用できません。ワークロードの設定を保持するには、利用可能な対象を選択してください。',
   'benchmark.table.dataset': 'データセット',
   'benchmark.table.requestRate': 'リクエストレート',
   'benchmark.table.gpu': 'GPU ',
@@ -584,6 +631,13 @@ export default {
   'benchmark.env.runtimeVersion': 'ランタイムのバージョン',
   'benchmark.env.driverVersion': 'ドライバーのバージョン',
   'benchmark.env.cpuCounts': 'CPU コア数',
+  'benchmark.table.export.config': '設定をエクスポート',
+  'benchmark.button.import': '設定をインポート',
+  'benchmark.import.select': '設定を選択',
+  'benchmark.import.invalid':
+    'GPUStack からエクスポートしたベンチマーク設定の JSON ファイルを選択してください。',
+  'benchmark.import.review':
+    '実行前に負荷設定と環境変数を確認し、このサーバーで対象を選択してください。',
   'benchmark.table.export.results': '結果をエクスポート',
   'benchmark.form.nonLlmModel.tips':
     '現在、ベンチマークは LLM モデルのみ対応しています',
@@ -605,6 +659,7 @@ export default {
   'benchmark.form.targetMode.tips.results':
     'ルートではサーバーのプロキシが経路に入ります。高並列ではデプロイメントより先にプロキシが飽和してリクエストを落とすことがあり、落とされたリクエストはレイテンシに含まれないため、TTFT / TPOT が実際より良く見えます。ルートモードの結果は必ずエラー数・未完了数と合わせて読んでください。',
   'benchmark.detail.targetMode.route': 'ルート（デプロイメント）· {route}',
+  'benchmark.detail.targetMode.router': 'インスタンス（Router を計測）',
   'benchmark.form.target.route': 'ルート',
   'benchmark.form.target.route.empty':
     'このクラスターには、応答可能な LLM を指すルートがありません。ルートをデプロイするか、インスタンス形態に切り替えてください。',
@@ -755,5 +810,11 @@ export default {
   'benchmark.monitoring.directRouterObservation':
     'この実行は PD Router に直接接続し、GPUStack ゲートウェイを経由しません。独立した入口 TTFT とリクエスト時間は未提供です。クライアント結果と Router・P/D の観測は引き続き確認できます。',
   'benchmark.monitoring.directInstanceObservation':
-    'この実行はインスタンスに直接接続し、GPUStack ゲートウェイを経由しません。クライアント結果とインスタンスの観測は確認できます。'
+    'この実行はインスタンスに直接接続し、GPUStack ゲートウェイを経由しません。クライアント結果とインスタンスの観測は確認できます。',
+  'benchmark.form.env.error.invalidKey':
+    '環境変数名 "{key}" が無効です。英数字とアンダースコアのみを使用し、数字で始めないでください。',
+  'benchmark.form.env.error.reservedKey':
+    '環境変数 "{key}" は GPUStack の予約変数のため、ベンチマークでは設定できません。',
+  'benchmark.form.env.error.nulValue':
+    '環境変数 "{key}" の値に NUL バイトを含めることはできません。'
 };

@@ -49,7 +49,7 @@ export default {
   'menu.resources.credentials': '云凭证',
   'menu.resources.clusterDetail': '集群详情',
   'menu.resources.clusterCreate': '创建集群',
-  'menu.models.backendsList': '推理后端',
+  'menu.models.backendsList': '后端',
   'menu.models.kvCache': '缓存加速',
   'menu.models.kvCacheDetail': '缓存加速详情',
   'menu.gpuService': 'GPU 服务',
@@ -58,5 +58,11 @@ export default {
   'menu.gpuService.templates': '实例模板',
   'menu.gpuService.storage': '存储',
   'menu.gpuService.storageTypes': '存储类型',
-  'menu.gpuService.publicKeys': 'SSH 公钥'
+  'menu.gpuService.publicKeys': 'SSH 公钥',
+  'menu.gateway': '网关',
+  'menu.gateway.routes': '路由',
+  'menu.gateway.providers': '服务商',
+  'menu.gateway.audit': '审计',
+  'menu.gateway.mcp': 'MCP',
+  'menu.gateway.plugins': '插件'
 };

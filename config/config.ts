@@ -11,6 +11,9 @@ process.env.VERSION = JSON.stringify(versionInfo);
 
 const env = process.env.NODE_ENV;
 const isProduction = env === 'production';
+// Umi defaults esbuild transpilation and minification to es2015, which rejects
+// ES2020 syntax such as BigInt literals. Match Umi's Chrome 80 browser target.
+const esbuildTarget = ['chrome80', 'es2020'];
 
 export default defineConfig({
   proxy: {
@@ -41,15 +44,30 @@ export default defineConfig({
   base: process.env.npm_config_base || '/',
   ...(isProduction
     ? {
+        srcTranspiler: 'esbuild',
+        srcTranspilerOptions: {
+          esbuild: {
+            target: esbuildTarget
+          }
+        },
         // Extracted CSS lives in css/, while fonts and images live in static/.
         cssPublicPath: '../',
         jsMinifierOptions: {
-          compress: {
-            drop_console: true,
-            drop_debugger: true
-          }
+          target: esbuildTarget,
+          drop: ['console', 'debugger']
         },
         chainWebpack(config: any) {
+          // esbuild manages native concurrency; extra JS workers multiply memory.
+          for (const name of ['js-esbuild', 'css-esbuild']) {
+            if (config.optimization.minimizers.has(name)) {
+              config.optimization
+                .minimizer(name)
+                .tap((args: any[]) => [
+                  { ...args[0], parallel: false },
+                  ...args.slice(1)
+                ]);
+            }
+          }
           // Keep the js/ and css/ output directories, but name files by content
           // hash instead of the build clock: a release then only invalidates the
           // assets it actually changed.
@@ -73,8 +91,10 @@ export default defineConfig({
         }
       }),
   favicons: ['/static/favicon.png'],
-  jsMinifier: 'terser',
-  cssMinifier: 'cssnano',
+  jsMinifier: 'esbuild',
+  cssMinifier: 'esbuild',
+  // Scope minifier helpers to each chunk so they cannot collide at runtime.
+  esbuildMinifyIIFE: true,
   presets: ['umi-presets-pro'],
   clickToComponent: {},
   antd: {

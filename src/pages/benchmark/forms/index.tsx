@@ -17,11 +17,13 @@ import {
   DatasetValueMap,
   genBenchmarkName,
   genDatasetSeed,
+  normalizeBenchmarkEnv,
   profileAllowsSlo,
   sloTargetsFromFields,
   TargetModeValueMap
 } from '../config';
 import FormContext from '../config/form-context';
+import { DEFAULT_IMAGE_DATASET, IMAGE_DATASET } from '../config/image-dataset';
 import { FormData, BenchmarkListItem as ListItem } from '../config/types';
 import Basic from './basic';
 import DatasetForm from './dataset';
@@ -80,6 +82,95 @@ const percentToFraction = (v?: number | null): number | undefined | null =>
 const fractionToPercent = (v?: number | null): number | undefined | null =>
   v === undefined || v === null || v >= 1 ? v : Math.round(v * 1000) / 10;
 
+const DEFAULT_GROUP_KEYS = ['dataset', 'slo', 'load', 'execution'];
+
+const hasEnvVars = (env?: Record<string, string> | null) =>
+  Boolean(normalizeBenchmarkEnv(env));
+
+interface BenchmarkTabsHostHandle {
+  setSelectedTarget: (target: string) => void;
+}
+
+interface BenchmarkTabsHostProps {
+  showSLO: boolean;
+  segmentOptions: {
+    value: string;
+    label: string;
+    icon?: React.ReactNode;
+    field: string;
+  }[];
+  activeKey: string[];
+  setActiveKey: (keys: string[]) => void;
+  getScrollElementScrollableHeight?: () => {
+    scrollHeight: number;
+    scrollTop: number;
+  };
+  onTabClick: () => void;
+  children: React.ReactNode;
+}
+
+// Keep selectedTarget state isolated from ProviderForm so scroll-sync tab
+// highlights only re-render the sticky tab bar, not the entire form subtree.
+const BenchmarkTabsHost = forwardRef<
+  BenchmarkTabsHostHandle,
+  BenchmarkTabsHostProps
+>(
+  (
+    {
+      showSLO,
+      segmentOptions,
+      activeKey,
+      setActiveKey,
+      getScrollElementScrollableHeight,
+      onTabClick,
+      children
+    },
+    ref
+  ) => {
+    const [selectedTarget, setSelectedTarget] = useState('name');
+    const visibleTarget =
+      !showSLO && selectedTarget === 'slo' ? 'dataset' : selectedTarget;
+    if (visibleTarget !== selectedTarget) {
+      setSelectedTarget(visibleTarget);
+    }
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        setSelectedTarget
+      }),
+      [setSelectedTarget]
+    );
+
+    const handleTargetChange = (target: string) => {
+      onTabClick();
+      setSelectedTarget(target);
+    };
+
+    // Older core-ui releases ignore these optional props and keep their existing
+    // navigation behavior until controlled tabs are available in a published build.
+    const controlledTabsProps = {
+      value: visibleTarget,
+      onChange: handleTargetChange,
+      onScrollChange: setSelectedTarget
+    };
+
+    return (
+      <ScrollSpyTabs
+        {...controlledTabsProps}
+        defaultTarget="name"
+        segmentOptions={segmentOptions}
+        activeKey={activeKey}
+        setActiveKey={setActiveKey}
+        segmentedTop={{ top: 0, offsetTop: 96 }}
+        getScrollElementScrollableHeight={getScrollElementScrollableHeight}
+      >
+        {children}
+      </ScrollSpyTabs>
+    );
+  }
+);
+
 const ProviderForm: React.FC<ProviderFormProps> = forwardRef((props, ref) => {
   const {
     action,
@@ -97,13 +188,12 @@ const ProviderForm: React.FC<ProviderFormProps> = forwardRef((props, ref) => {
   const profile = Form.useWatch('profile', form);
   const { getScrollElementScrollableHeight } = useWrapperContext();
   const [activeKey, setActiveKey] = useState<string[]>(['name']);
-  const [selectedTarget, setSelectedTarget] = useState('name');
-  const [groupKeys, setGroupKeys] = useState<string[]>([
-    'dataset',
-    'slo',
-    'load',
-    'execution'
-  ]);
+  const tabsHostRef = useRef<BenchmarkTabsHostHandle>(null);
+  const [groupKeys, setGroupKeys] = useState<string[]>(() =>
+    hasEnvVars(currentData?.env)
+      ? [...DEFAULT_GROUP_KEYS, 'advanced']
+      : DEFAULT_GROUP_KEYS
+  );
   const errorScrollTimer = useRef<ReturnType<typeof setTimeout>>();
   // What warmup / cooldown held when this form was seeded, for the two of them
   // that came in as absolute counts (see `isLegacyCount`). A ref, not state:
@@ -120,11 +210,6 @@ const ProviderForm: React.FC<ProviderFormProps> = forwardRef((props, ref) => {
   // profileAllowsSlo). Must stay in sync with random-settings' own gate, or the nav
   // grows an anchor that scrolls to nothing.
   const showSLO = profileAllowsSlo(profile, profilesOptions as any[]);
-  const visibleTarget =
-    !showSLO && selectedTarget === 'slo' ? 'dataset' : selectedTarget;
-  if (visibleTarget !== selectedTarget) {
-    setSelectedTarget(visibleTarget);
-  }
   const segmentOptions = [
     {
       value: 'name',
@@ -159,6 +244,12 @@ const ProviderForm: React.FC<ProviderFormProps> = forwardRef((props, ref) => {
       label: intl.formatMessage({ id: 'benchmark.form.group.execution' }),
       icon: <IconFont type="icon-rule_settings" />,
       field: 'execution'
+    },
+    {
+      value: 'advanced',
+      label: intl.formatMessage({ id: 'benchmark.form.group.advanced' }),
+      icon: <IconFont type="icon-advance" />,
+      field: 'advanced'
     }
   ];
 
@@ -168,17 +259,6 @@ const ProviderForm: React.FC<ProviderFormProps> = forwardRef((props, ref) => {
 
   const cancelErrorScroll = () => clearTimeout(errorScrollTimer.current);
   useEffect(() => cancelErrorScroll, [open]);
-
-  const handleTargetChange = (target: string) => {
-    cancelErrorScroll();
-    setSelectedTarget(target);
-  };
-  // Older core-ui releases ignore these optional props and keep their existing
-  // navigation behavior until controlled tabs are available in a published build.
-  const controlledTabsProps = {
-    value: visibleTarget,
-    onChange: handleTargetChange
-  };
 
   const handleFinishFailed = (errorInfo: any) => {
     onFinishFailed?.(errorInfo);
@@ -199,7 +279,7 @@ const ProviderForm: React.FC<ProviderFormProps> = forwardRef((props, ref) => {
 
     const expanded = invalidGroups.some((key) => !groupKeys.includes(key));
     setGroupKeys((previous) => [...new Set([...previous, ...invalidGroups])]);
-    setSelectedTarget(target);
+    tabsHostRef.current?.setSelectedTarget(target);
     // scrollToFirstError runs before collapsed fields finish revealing. Use
     // the same antd scrolling method after the panel's expansion animation.
     errorScrollTimer.current = setTimeout(
@@ -236,6 +316,7 @@ const ProviderForm: React.FC<ProviderFormProps> = forwardRef((props, ref) => {
     },
     resetFields: () => {
       form.resetFields();
+      setGroupKeys(DEFAULT_GROUP_KEYS);
     }
   }));
 
@@ -248,21 +329,33 @@ const ProviderForm: React.FC<ProviderFormProps> = forwardRef((props, ref) => {
       // change until the user types their own).
       lastAutoNameRef.current = '';
       if (action === PageAction.CREATE && open) {
+        setGroupKeys(DEFAULT_GROUP_KEYS);
         applyAutoName();
         // Roll the seed per opening, not per mount: the drawer instance is
         // reused, and two benchmarks created back to back must not send the
         // same prompts (the second would just replay the first's prefix cache).
         form.setFieldsValue({
           dataset_seed: genDatasetSeed(),
-          dataset_seed_random: true
+          dataset_seed_random: true,
+          dataset_seed_increment: true,
+          dataset_image: null
         });
+        // Replace `env` directly rather than via setFieldsValue, which deep-merges
+        // plain objects and would retain keys from a previously opened drawer.
+        form.setFieldValue('env', {});
       }
       return;
     }
+    if (open !== false) {
+      setGroupKeys(
+        hasEnvVars(currentData.env)
+          ? [...DEFAULT_GROUP_KEYS, 'advanced']
+          : DEFAULT_GROUP_KEYS
+      );
+    }
     // Defensive normalization of the dataset TYPE selector. `dataset_name` must
-    // be one of the type values (Random / ShareGPT); older rows holding an
-    // unknown value fall back to Random.
-    const validTypes = [DatasetValueMap.Random, DatasetValueMap.ShareGPT];
+    // be one of the known dataset types; older unknown values fall back to Random.
+    const validTypes = Object.values(DatasetValueMap);
     const datasetName = validTypes.includes(currentData.dataset_name)
       ? currentData.dataset_name
       : DatasetValueMap.Random;
@@ -274,12 +367,19 @@ const ProviderForm: React.FC<ProviderFormProps> = forwardRef((props, ref) => {
         ? { cooldown: currentData.cooldown }
         : {})
     };
+    const { env: currentEnv, ...restData } = currentData;
     form.setFieldsValue({
-      ...currentData,
+      ...restData,
       // Before Auto Tune existed an absent flag meant a manual/single run.
       // Do not inherit the plain-create default when cloning those records.
       auto_tune: currentData.auto_tune ?? false,
       dataset_name: datasetName,
+      dataset_image:
+        datasetName === IMAGE_DATASET
+          ? { ...DEFAULT_IMAGE_DATASET, ...currentData.dataset_image }
+          : null,
+      dataset_seed_random: currentData.dataset_seed_random ?? true,
+      dataset_seed_increment: currentData.dataset_seed_increment ?? true,
       dataset_input_tokens:
         datasetName === DatasetValueMap.ShareGPT
           ? null
@@ -314,9 +414,16 @@ const ProviderForm: React.FC<ProviderFormProps> = forwardRef((props, ref) => {
       // A seed the user pinned is carried over — that clone wants to reproduce.
       ...(action === PageAction.CREATE &&
       currentData.dataset_seed_random !== false
-        ? { dataset_seed: genDatasetSeed(), dataset_seed_random: true }
+        ? {
+            dataset_seed: genDatasetSeed(),
+            dataset_seed_random: true,
+            dataset_seed_increment: true
+          }
         : {})
     });
+    // Replace `env` via setFieldValue rather than setFieldsValue (which deep-merges
+    // plain objects and would carry stale keys across reused drawer openings).
+    form.setFieldValue('env', currentEnv ? { ...currentEnv } : {});
     // Treat a clone's generated name as "auto" so switching profile/model still
     // refreshes it; an edit's existing name is left as user-owned.
     lastAutoNameRef.current =
@@ -350,14 +457,14 @@ const ProviderForm: React.FC<ProviderFormProps> = forwardRef((props, ref) => {
   }, [open, action, currentData, profilesOptions, form]);
 
   return (
-    <ScrollSpyTabs
-      {...controlledTabsProps}
-      defaultTarget="name"
+    <BenchmarkTabsHost
+      ref={tabsHostRef}
+      showSLO={showSLO}
       segmentOptions={segmentOptions}
       activeKey={activeKey}
       setActiveKey={setActiveKey}
-      segmentedTop={{ top: 0, offsetTop: 96 }}
       getScrollElementScrollableHeight={getScrollElementScrollableHeight}
+      onTabClick={cancelErrorScroll}
     >
       <FormContext.Provider
         value={{
@@ -390,9 +497,12 @@ const ProviderForm: React.FC<ProviderFormProps> = forwardRef((props, ref) => {
           // with as an absolute COUNT and that still holds that same number is
           // sent back as it came, so an edit elsewhere in the form cannot
           // rewrite what the run measures.
-          onFinish={(values: FormData) =>
+          onFinish={({ dataset_image, ...values }: FormData) =>
             onFinish({
               ...values,
+              ...(values.dataset_name === IMAGE_DATASET
+                ? { dataset_image }
+                : {}),
               warmup:
                 values.warmup === seededCounts.current.warmup
                   ? values.warmup
@@ -435,6 +545,7 @@ const ProviderForm: React.FC<ProviderFormProps> = forwardRef((props, ref) => {
             max_errors: null,
             max_error_rate: null,
             stop_on_saturation: false,
+            env: {},
             // Filled with a fresh value when the drawer opens (see above); the
             // server generates one too if a client ever submits without it.
             dataset_seed: null,
@@ -449,7 +560,7 @@ const ProviderForm: React.FC<ProviderFormProps> = forwardRef((props, ref) => {
           <DatasetForm />
         </Form>
       </FormContext.Provider>
-    </ScrollSpyTabs>
+    </BenchmarkTabsHost>
   );
 });
 

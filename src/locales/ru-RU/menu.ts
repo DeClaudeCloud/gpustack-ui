@@ -48,7 +48,7 @@ export default {
   'menu.models.userModels': 'Модели',
   'menu.resources.clusterDetail': 'Детали кластера',
   'menu.resources.clusterCreate': 'Создать кластер',
-  'menu.models.backendsList': 'Бэкенды инференса',
+  'menu.models.backendsList': 'Бэкенды',
   'menu.models.kvCache': 'KV-кеш',
   'menu.models.kvCacheDetail': 'Подробности KV-кеша',
   'menu.settings': 'Настройки',
@@ -58,5 +58,11 @@ export default {
   'menu.gpuService.templates': 'Шаблоны экземпляров',
   'menu.gpuService.storage': 'Хранилище',
   'menu.gpuService.storageTypes': 'Типы хранилищ',
-  'menu.gpuService.publicKeys': 'Открытые ключи SSH'
+  'menu.gpuService.publicKeys': 'Открытые ключи SSH',
+  'menu.gateway': 'Шлюз',
+  'menu.gateway.routes': 'Маршруты',
+  'menu.gateway.providers': 'Провайдеры',
+  'menu.gateway.audit': 'Аудит',
+  'menu.gateway.mcp': 'MCP',
+  'menu.gateway.plugins': 'Плагины'
 };

@@ -1,4 +1,49 @@
 export default {
+  'benchmark.detail.image.textOnlyStage':
+    'Bu aşamada yalnızca metin istekleri gönderildi, bu nedenle Encoder kullanılmadı.',
+  'benchmark.form.image.dataset': 'Sentetik görsel ve metin',
+  'benchmark.form.image.title': 'Görsel iş yükü',
+  'benchmark.form.image.percent': 'Görselli istekler (%)',
+  'benchmark.form.image.count': 'Görselli istek başına görsel',
+  'benchmark.form.image.format': 'Görsel biçimi',
+  'benchmark.form.image.resolution': 'Çözünürlük (genişlik × yükseklik)',
+  'benchmark.form.image.customResolution': 'Özel',
+  'benchmark.form.image.width': 'Genişlik (piksel)',
+  'benchmark.form.image.height': 'Yükseklik (piksel)',
+  'benchmark.form.image.textTokens': 'Metin girdisi token uzunluğu',
+  'benchmark.form.image.positiveInteger': 'Pozitif bir tam sayı girin.',
+  'benchmark.form.image.integerRange':
+    '{min} ile {max} arasında bir tam sayı girin.',
+  'benchmark.form.image.formatRequired': 'Bir görsel biçimi seçin.',
+  'benchmark.form.image.tooManyPixels':
+    'Bir istekteki tüm görseller için en çok {max, number} piksel kullanın.',
+  'benchmark.form.image.summary':
+    '%{image} görselli · %{text} yalnız metin · görselli istek başına {count} × {format} ({width} × {height})',
+  'benchmark.form.image.targetUnsupported':
+    'Seçilen dağıtım görsel kabul etmiyor. Bu iş yükü için görsel destekleyen bir hedef seçin.',
+  'benchmark.detail.image.requestType': 'İstek türü',
+  'benchmark.detail.image.all': 'Tümü',
+  'benchmark.detail.image.image': 'Görsel ve metin',
+  'benchmark.detail.image.text': 'Yalnızca metin',
+  'benchmark.detail.image.noRequests': 'Bu aşamada bu tür istek bulunmuyor.',
+  'benchmark.detail.image.modalitiesUnavailable':
+    'Bu aşamada istek türü istatistikleri kullanılamıyor.',
+  'benchmark.detail.image.successShare': 'Başarı oranı',
+  'benchmark.detail.image.actualShare': 'Ölçülen görselli istek payı',
+  'benchmark.detail.image.count': 'Gönderilen görsel sayısı',
+  'benchmark.detail.image.pixels': 'Gönderilen görsel pikseli',
+  'benchmark.detail.image.bytes': 'Gönderilen görsel baytı',
+  'benchmark.detail.image.inputTokens':
+    'Girdi tokenları (görsel tokenları dahil)',
+  'benchmark.detail.image.textOutputTokenLength':
+    'Metin girdisi / çıktı token uzunluğu',
+  'benchmark.detail.image.stageSeed': 'Bu noktada kullanılan görsel tohumu',
+  'benchmark.detail.image.seedPolicy': 'Görsel tohum kuralı',
+  'benchmark.detail.image.perStageSeed': 'Her ölçüm noktası için türetilir',
+  'benchmark.detail.image.fixedStageSeed': 'Tüm ölçüm noktalarında aynı tohum',
+  'benchmark.detail.image.topology': 'Dağıtım topolojisi',
+  'benchmark.detail.image.unknownTopology': 'Bilinmiyor',
+  'benchmark.detail.image.aggregateTopology': 'Birleşik dağıtım',
   'benchmark.storage.title': 'Arşiv depolama',
   'benchmark.storage.used': 'Kaydedilen izleme verileri',
   'benchmark.storage.remaining': 'Kullanılabilir kapasite',
@@ -186,6 +231,8 @@ export default {
   'benchmark.button.compare': 'Karşılaştır',
   'benchmark.table.model': 'Model',
   'benchmark.form.target': 'Kıyaslama hedefi',
+  'benchmark.form.clone.targetUnavailable':
+    'Özgün kıyaslama hedefi şu anda kullanılamıyor. İş yükü ayarlarını korumak için kullanılabilir bir hedef seçin.',
   'benchmark.table.dataset': 'Veri Kümesi',
   'benchmark.table.requestRate': 'İstek Oranı',
   'benchmark.table.gpu': 'GPU ',
@@ -596,6 +643,13 @@ export default {
   'benchmark.env.runtimeVersion': 'Çalışma Zamanı Sürümü',
   'benchmark.env.driverVersion': 'Sürücü Sürümü',
   'benchmark.env.cpuCounts': 'CPU Çekirdekleri',
+  'benchmark.table.export.config': 'Yapılandırmayı Dışa Aktar',
+  'benchmark.button.import': 'Yapılandırmayı İçe Aktar',
+  'benchmark.import.select': 'Yapılandırma seçin',
+  'benchmark.import.invalid':
+    'GPUStack üzerinden dışa aktarılan karşılaştırma yapılandırmasının JSON dosyasını seçin.',
+  'benchmark.import.review':
+    'Çalıştırmadan önce yük ayarlarını ve ortam değişkenlerini inceleyin. Bu sunucudan bir hedef seçin.',
   'benchmark.table.export.results': 'Sonuçları Dışa Aktar',
   'benchmark.form.nonLlmModel.tips':
     'Kıyaslama şu anda yalnızca LLM modellerini destekliyor',
@@ -616,6 +670,7 @@ export default {
   'benchmark.form.targetMode.tips.results':
     "Rota, sunucunun proxy'sini yola dahil eder. Yüksek eşzamanlılıkta proxy dağıtımdan önce doyuma ulaşıp istekleri düşürebilir; düşürülen istekler gecikme sayılarına girmediği için TTFT / TPOT olduğundan daha iyi görünebilir. Rota modu sonuçlarını hata ve tamamlanmamış istek sayılarıyla birlikte okuyun.",
   'benchmark.detail.targetMode.route': 'Rota (dağıtım) · {route}',
+  'benchmark.detail.targetMode.router': 'Örnek (Router)',
   'benchmark.form.target.route': 'Rota',
   'benchmark.form.target.route.empty':
     "Bu kümede hizmet verebilen bir LLM'e yönelen rota yok. Bir rota dağıtın ya da bunun yerine bir örnek ölçün.",
@@ -768,5 +823,11 @@ export default {
   'benchmark.monitoring.directRouterObservation':
     'Bu çalışma GPUStack ağ geçidini atlayarak doğrudan PD Router bileşenine bağlanır. Bağımsız giriş TTFT ve istek süresi sunulmaz; istemci sonuçları ve Router/P/D gözlemleri kullanılabilir.',
   'benchmark.monitoring.directInstanceObservation':
-    'Bu çalışma GPUStack ağ geçidini atlayarak doğrudan örneğe bağlanır. İstemci sonuçları ve örnek gözlemleri kullanılabilir.'
+    'Bu çalışma GPUStack ağ geçidini atlayarak doğrudan örneğe bağlanır. İstemci sonuçları ve örnek gözlemleri kullanılabilir.',
+  'benchmark.form.env.error.invalidKey':
+    'Geçersiz ortam değişkeni adı "{key}". Yalnızca harf, rakam ve alt çizgi kullanın ve rakamla başlamayın.',
+  'benchmark.form.env.error.reservedKey':
+    '"{key}" ortam değişkeni GPUStack tarafından ayrılmıştır ve kıyaslamalarda ayarlanamaz.',
+  'benchmark.form.env.error.nulValue':
+    '"{key}" ortam değişkeni değeri NUL baytı içeremez.'
 };

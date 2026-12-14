@@ -1,5 +1,6 @@
+import { AutoTooltip, ThemeTag } from '@gpustack/core-ui';
 import { useIntl } from '@umijs/max';
-import { Descriptions } from 'antd';
+import { Descriptions, Flex } from 'antd';
 import { createStyles } from 'antd-style';
 import { DescriptionsItemType } from 'antd/es/descriptions';
 import React from 'react';
@@ -9,6 +10,7 @@ import {
   loadTypeOptions
 } from '../../config';
 import { useDetailContext } from '../../config/detail-context';
+import { IMAGE_DATASET, imageDatasetLabel } from '../../config/image-dataset';
 
 const useStyles = createStyles(({ css }) => ({
   wrapper: css`
@@ -99,8 +101,8 @@ const Benchmark: React.FC = () => {
   const { detailData, profilesOptions } = useDetailContext();
   const t = (id?: string) => (id ? intl.formatMessage({ id }) : '');
 
-  const toItems = (rows: Row[]): DescriptionsItemType[] =>
-    rows
+  const toItems = (rows: Row[]): DescriptionsItemType[] => {
+    const items: DescriptionsItemType[] = rows
       .filter((row) => !('value' in row) || !isEmpty(row.value))
       .map((row) => ({
         key: row.key,
@@ -109,7 +111,29 @@ const Benchmark: React.FC = () => {
         ...(row.span ? { span: row.span } : {})
       }));
 
+    // Ant Design Descriptions (column=3) warns and truncates a span=3 item if
+    // the current row already holds 1 or 2 columns. Pad the preceding item so
+    // wide items always begin cleanly on a new full-width row.
+    const COLUMNS = 3;
+    let col = 0;
+    for (let i = 0; i < items.length; i += 1) {
+      const rawSpan = items[i].span;
+      const span = typeof rawSpan === 'number' ? rawSpan : 1;
+      if (col !== 0 && col + span > COLUMNS) {
+        const prev = items[i - 1];
+        const prevRawSpan = prev.span;
+        const prevSpan = typeof prevRawSpan === 'number' ? prevRawSpan : 1;
+        prev.span = prevSpan + (COLUMNS - col);
+        col = 0;
+      }
+      col = (col + span) % COLUMNS;
+    }
+    return items;
+  };
+
   const isShareGPT = detailData?.dataset_name === DatasetValueMap.ShareGPT;
+  const isImage = detailData?.dataset_name === IMAGE_DATASET;
+  const image = isImage ? detailData?.dataset_image : null;
   // Stages = the measured load points, mirroring the config form's "Stages" card:
   // the mode first, then either the auto-tune search range + budget or the manual
   // list. Legacy rows (no auto_tune, no stages — a single fixed rate) predate the
@@ -124,7 +148,7 @@ const Benchmark: React.FC = () => {
     {
       key: 'dataset',
       labelId: 'benchmark.table.dataset',
-      children: detailData?.dataset_name || '-'
+      children: imageDatasetLabel(detailData?.dataset_name, t) || '-'
     },
     ...(isShareGPT
       ? [
@@ -137,15 +161,65 @@ const Benchmark: React.FC = () => {
       : [
           {
             key: 'tokenLen',
-            labelId: 'benchmark.detail.inputOutputTokenLength',
+            labelId: isImage
+              ? 'benchmark.detail.image.textOutputTokenLength'
+              : 'benchmark.detail.inputOutputTokenLength',
             children: (
               <span>
-                {detailData?.dataset_input_tokens || '-'} /{' '}
-                {detailData?.dataset_output_tokens || '-'}
+                {detailData?.dataset_input_tokens ?? '-'} /{' '}
+                {detailData?.dataset_output_tokens ?? '-'}
               </span>
             )
           }
         ]),
+    ...(image
+      ? [
+          {
+            key: 'imageShare',
+            labelId: 'benchmark.form.image.percent',
+            value:
+              typeof image.image_request_percent === 'number' &&
+              Number.isFinite(image.image_request_percent)
+                ? image.image_request_percent
+                : null,
+            children:
+              typeof image.image_request_percent === 'number' &&
+              Number.isFinite(image.image_request_percent)
+                ? intl.formatNumber(image.image_request_percent / 100, {
+                    style: 'percent'
+                  })
+                : undefined
+          },
+          {
+            key: 'imageCount',
+            labelId: 'benchmark.form.image.count',
+            value:
+              typeof image.images_per_request === 'number' &&
+              Number.isFinite(image.images_per_request)
+                ? image.images_per_request
+                : null
+          },
+          {
+            key: 'imageResolution',
+            labelId: 'benchmark.form.image.resolution',
+            value:
+              typeof image.width === 'number' &&
+              Number.isFinite(image.width) &&
+              typeof image.height === 'number' &&
+              Number.isFinite(image.height)
+                ? `${image.width} × ${image.height}`
+                : null
+          },
+          {
+            key: 'imageFormat',
+            labelId: 'benchmark.form.image.format',
+            value:
+              typeof image.format === 'string' && image.format.trim()
+                ? image.format.toUpperCase()
+                : null
+          }
+        ]
+      : []),
     {
       key: 'inStdev',
       labelId: 'benchmark.form.inputStdev',
@@ -196,7 +270,20 @@ const Benchmark: React.FC = () => {
             key: 'seed',
             labelId: 'playground.image.params.seed',
             value: detailData?.dataset_seed
-          }
+          },
+          ...(isImage
+            ? [
+                {
+                  key: 'seedPolicy',
+                  labelId: 'benchmark.detail.image.seedPolicy',
+                  children: t(
+                    detailData?.dataset_seed_increment === false
+                      ? 'benchmark.detail.image.fixedStageSeed'
+                      : 'benchmark.detail.image.perStageSeed'
+                  )
+                }
+              ]
+            : [])
         ])
   ];
 
@@ -394,6 +481,8 @@ const Benchmark: React.FC = () => {
       : [])
   ];
 
+  const envEntries = Object.entries(detailData?.env || {});
+
   const advancedRows: Row[] = [
     { key: 'turns', labelId: 'benchmark.form.turns', value: detailData?.turns },
     {
@@ -405,6 +494,21 @@ const Benchmark: React.FC = () => {
       key: 'cooldown',
       labelId: 'benchmark.form.cooldown',
       value: asPercentOrCount(detailData?.cooldown)
+    },
+    {
+      key: 'env',
+      labelId: 'models.form.env',
+      span: 3,
+      value: envEntries,
+      children: (
+        <Flex gap={'4px 8px'} wrap="wrap" style={{ width: '100%' }}>
+          {envEntries.map(([key, value]) => (
+            <ThemeTag key={key} style={{ maxWidth: '100%' }}>
+              <AutoTooltip ghost>{`${key}=${value}`}</AutoTooltip>
+            </ThemeTag>
+          ))}
+        </Flex>
+      )
     }
   ];
 

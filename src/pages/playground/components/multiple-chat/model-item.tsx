@@ -29,13 +29,21 @@ import DataForm from '../../chat/forms';
 import { ChatParamsConfig } from '../../chat/params-config';
 import { Roles, generateMessagesByListContent } from '../../config';
 import CompareContext from '../../config/compare-context';
-import { MessageItem, ModelSelectionItem } from '../../config/types';
+import { buildRequestToolsParams } from '../../config/tools';
+import {
+  MessageItem,
+  ModelSelectionItem,
+  PlaygroundToolItem
+} from '../../config/types';
 import { LLM_METAKEYS, llmInitialValues } from '../../hooks/config';
-import useChatCompletion from '../../hooks/use-chat-completion';
+import useChatCompletion, {
+  ToolOutputSubmission
+} from '../../hooks/use-chat-completion';
 import { useInitLLmMeta } from '../../hooks/use-init-llm';
 import '../../style/model-item.less';
 import { generateLLMCode } from '../../view-code/llm';
 import ReferenceParams from '../reference-params';
+import ToolsConfig from '../tools-config';
 import ViewCommonCode from '../view-common-code';
 import MessageContent from './message-content';
 import SystemMessage from './system-message';
@@ -53,6 +61,7 @@ const ModelItem: React.FC<ModelItemProps> = forwardRef((props, ref) => {
     globalParams,
     setGlobalParams,
     setLoadingStatus,
+    setPendingToolsStatus,
     handleDeleteModel,
     handleApplySystemChangeToAll,
     modelFullList,
@@ -80,21 +89,35 @@ const ModelItem: React.FC<ModelItemProps> = forwardRef((props, ref) => {
   const intl = useIntl();
   const isApplyToAllModels = useRef(false);
   const [systemMessage, setSystemMessage] = useState<string>('');
+  const [toolsState, setToolsState] = useState<{
+    tools: PlaygroundToolItem[];
+    toolsEnabled: boolean;
+  }>({
+    tools: [],
+    toolsEnabled: false
+  });
   const [show, setShow] = useState(false);
   const scroller = useRef<any>(null);
 
-  console.log('render model item', formRef);
-
   const {
     submitMessage,
+    submitToolOutputs,
     handleAddNewMessage,
     handleClear,
     setMessageList,
     handleStopConversation,
     tokenResult,
     messageList,
+    pendingToolCalls,
     loading
   } = useChatCompletion(scroller);
+
+  const requestParameters = useMemo(() => {
+    return {
+      ...parameters,
+      ...buildRequestToolsParams(toolsState.tools, toolsState.toolsEnabled)
+    };
+  }, [parameters, toolsState]);
 
   const viewCodeContent = useMemo(() => {
     const resultList = systemMessage
@@ -105,11 +128,11 @@ const ModelItem: React.FC<ModelItemProps> = forwardRef((props, ref) => {
     return generateLLMCode({
       api: CHAT_API,
       parameters: {
-        ...parameters,
+        ...requestParameters,
         messages: [...resultList, ...list]
       }
     });
-  }, [messageList, systemMessage, parameters]);
+  }, [messageList, systemMessage, requestParameters]);
 
   const abortFetch = () => {
     handleStopConversation();
@@ -128,6 +151,9 @@ const ModelItem: React.FC<ModelItemProps> = forwardRef((props, ref) => {
   };
 
   const handleSubmit = (currentMessage: Omit<MessageItem, 'uid'>) => {
+    if (pendingToolCalls) {
+      return;
+    }
     const currentMsg = generateValidMessage(currentMessage);
 
     submitMessage({
@@ -135,7 +161,17 @@ const ModelItem: React.FC<ModelItemProps> = forwardRef((props, ref) => {
         ? { role: Roles.System, content: systemMessage }
         : undefined,
       current: currentMsg,
-      parameters: parameters
+      parameters: requestParameters
+    });
+  };
+
+  const handleSubmitToolOutputs = (outputs: ToolOutputSubmission[]) => {
+    submitToolOutputs({
+      outputs,
+      system: systemMessage
+        ? { role: Roles.System, content: systemMessage }
+        : undefined,
+      parameters: requestParameters
     });
   };
 
@@ -143,7 +179,21 @@ const ModelItem: React.FC<ModelItemProps> = forwardRef((props, ref) => {
     isApplyToAllModels.current = e.target.checked;
     if (e.target.checked) {
       setGlobalParams({
-        ..._.omit(parameters, 'model')
+        ..._.omit(parameters, 'model'),
+        __toolsConfig: toolsState
+      });
+    }
+  };
+
+  const handleToolsStateChange = (nextState: {
+    tools: PlaygroundToolItem[];
+    toolsEnabled: boolean;
+  }) => {
+    setToolsState(nextState);
+    if (isApplyToAllModels.current) {
+      setGlobalParams({
+        ..._.omit(parameters, 'model'),
+        __toolsConfig: nextState
       });
     }
   };
@@ -156,11 +206,12 @@ const ModelItem: React.FC<ModelItemProps> = forwardRef((props, ref) => {
       });
       if (isApplyToAllModels.current) {
         setGlobalParams({
-          ...allValues
+          ...allValues,
+          __toolsConfig: toolsState
         });
       }
     },
-    [parameters, isApplyToAllModels.current]
+    [parameters, toolsState]
   );
 
   const handleCloseViewCode = () => {
@@ -209,15 +260,22 @@ const ModelItem: React.FC<ModelItemProps> = forwardRef((props, ref) => {
   }, [modelList, intl]);
 
   useEffect(() => {
+    const { __toolsConfig, ...restGlobalParams } = globalParams || {};
     setParams((prev: any) => {
       return {
         ...prev,
-        ...globalParams
+        ...restGlobalParams
       };
     });
     formRef.current?.setFieldsValue({
-      ...globalParams
+      ...restGlobalParams
     });
+    if (__toolsConfig) {
+      setToolsState({
+        tools: __toolsConfig.tools,
+        toolsEnabled: __toolsConfig.toolsEnabled
+      });
+    }
   }, [globalParams]);
 
   useEffect(() => {
@@ -226,6 +284,14 @@ const ModelItem: React.FC<ModelItemProps> = forwardRef((props, ref) => {
       setLoadingStatus(instanceId, false);
     };
   }, [loading]);
+
+  useEffect(() => {
+    const hasPending = Boolean(pendingToolCalls);
+    setPendingToolsStatus?.(instanceId, hasPending);
+    return () => {
+      setPendingToolsStatus?.(instanceId, false);
+    };
+  }, [Boolean(pendingToolCalls)]);
 
   useImperativeHandle(ref, () => {
     return {
@@ -327,6 +393,13 @@ const ModelItem: React.FC<ModelItemProps> = forwardRef((props, ref) => {
                       </Checkbox>
                     </div>
                   }
+                  extra={
+                    <ToolsConfig
+                      tools={toolsState.tools}
+                      toolsEnabled={toolsState.toolsEnabled}
+                      onChange={handleToolsStateChange}
+                    />
+                  }
                 />
               </OverlayScroller>
             }
@@ -354,6 +427,8 @@ const ModelItem: React.FC<ModelItemProps> = forwardRef((props, ref) => {
           <MessageContent
             messageList={messageList}
             setMessageList={setMessageList}
+            onSubmitToolOutputs={handleSubmitToolOutputs}
+            loading={loading}
             actions={actions}
             editable={true}
           />

@@ -328,9 +328,11 @@ const { FormContext } = await import('../../config/form-context.ts');
 const { createDefaultRoles, rolesSpecToForm } =
   await import('../roles/transform.ts');
 let context: any;
+let basicProps: any;
 mock.module(new URL('../basic.tsx', import.meta.url).href, {
-  defaultExport: () => {
+  defaultExport: (props: any) => {
     context = useContext(FormContext);
+    basicProps = props;
     return [
       'backend',
       'backend_version',
@@ -376,6 +378,8 @@ mock.module(new URL('../router-command-help.tsx', import.meta.url).href, {
   defaultExport: empty
 });
 const { default: DataForm } = await import('../index.tsx');
+const { hasRecreateRelevantChanges } =
+  await import('../../components/deployment/recreate-check.ts');
 
 const clone = (value: any) => JSON.parse(JSON.stringify(value));
 const savedRoles = () =>
@@ -396,7 +400,8 @@ const renderForm = async ({
   backendVersion = '0.29.0',
   imageName = null,
   env,
-  extraInitialValues = {}
+  extraInitialValues = {},
+  onValuesChange
 }: {
   mode?: string;
   vendor?: string;
@@ -408,11 +413,26 @@ const renderForm = async ({
   imageName?: string | null;
   env?: Record<string, string>;
   extraInitialValues?: Record<string, any>;
+  onValuesChange?: (changedValues: any, allValues: any) => void;
 } = {}) => {
   getDefaultStore().set(workerListAtom, workers);
   const root = createRoot(dom.window.document.getElementById('root')!);
   const ref: any = { current: null };
   const submitted = mock.fn(clone);
+  const effectiveRoles =
+    mode === 'custom'
+      ? roles.map((role: any) =>
+          role.name === 'router' && !role.image_name && !role.run_command
+            ? {
+                ...role,
+                backend: role.backend ?? 'Custom',
+                image_name: 'custom/router:1',
+                run_command: 'router --port {{port}}',
+                overrides: { ...role.overrides, backend: true }
+              }
+            : role
+        )
+      : roles;
   const initialValues: any = {
     backend: 'vLLM',
     backend_version: backendVersion,
@@ -424,7 +444,7 @@ const renderForm = async ({
     env,
     ...(pd
       ? {
-          roles,
+          roles: effectiveRoles,
           disaggregation: mode ? { mode, vendor } : undefined
         }
       : {}),
@@ -441,7 +461,8 @@ const renderForm = async ({
         isGGUF: false,
         clusterList: [],
         onOk: submitted,
-        onBackendChange() {}
+        onBackendChange() {},
+        onValuesChange
       })
     )
   );
@@ -803,10 +824,11 @@ for (const input of ['backend', 'cluster', 'vendor']) {
         ref.current.form.getFieldValue(['disaggregation', 'mode']),
         input === 'backend' ? 'sglang-mooncake' : 'vllm-alternate'
       );
-      assert.ok(
+      assert.equal(
         ref.current.form
           .getFieldValue(['roles', 0, 'backend_parameters'])
-          .includes('--custom-prefill kept')
+          .includes('--custom-prefill kept'),
+        input !== 'backend'
       );
     } finally {
       await act(async () => root.unmount());
@@ -1571,6 +1593,178 @@ test('opening a legacy PD deployment retains model-level scheduling migration on
     });
     assert.equal(payload.roles[2].gpu_selector, null);
   } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+test('scaling PD role replicas in DataForm edit mode skips recreate notification and passes recreate check with full backend disaggregation fields', async () => {
+  const onValuesChange = mock.fn();
+  const savedApiDisaggregation = {
+    mode: 'vllm-nixl',
+    vendor: null,
+    readiness: 'any_per_role',
+    kv_load_failure_policy: 'fail'
+  };
+  const { root, ref, initialValues } = await renderForm({
+    action: 'edit',
+    pd: true,
+    mode: 'vllm-nixl',
+    roles: rolesSpecToForm([
+      { name: 'prefill', replicas: 1 },
+      { name: 'decode', replicas: 1 },
+      { name: 'router', replicas: 1 }
+    ]),
+    extraInitialValues: {
+      disaggregation: savedApiDisaggregation,
+      gather: null,
+      env: {}
+    },
+    onValuesChange
+  });
+  try {
+    onValuesChange.mock.resetCalls();
+
+    // Editing prefill or decode replicas alone must not trigger UpdateModal's
+    // recreate check in edit mode.
+    await act(async () => {
+      ref.current.form.setFieldValue(['roles', 0, 'replicas'], 2);
+      context.onValuesChange(
+        { roles: [{ replicas: 2 }] },
+        ref.current.form.getFieldsValue()
+      );
+    });
+    assert.equal(onValuesChange.mock.callCount(), 0);
+
+    await act(async () => {
+      ref.current.form.setFieldValue(['roles', 1, 'replicas'], 3);
+      context.onValuesChange(
+        { roles: [undefined, { replicas: 3 }] },
+        ref.current.form.getFieldsValue()
+      );
+    });
+    assert.equal(onValuesChange.mock.callCount(), 0);
+
+    // Even when a full-form check runs (e.g. after blur on another field),
+    // realistic backend disaggregation defaults must not false-positive.
+    assert.equal(
+      hasRecreateRelevantChanges({
+        currentValues: ref.current.getFieldsValue(),
+        allStoreValues: ref.current.getFieldsValue(true),
+        originalValues: initialValues
+      }),
+      false
+    );
+
+    // Genuine role parameter edits still notify UpdateModal and require recreation.
+    await act(async () => {
+      const currentParams =
+        ref.current.form.getFieldValue(['roles', 0, 'backend_parameters']) ||
+        [];
+      const nextParams = [...currentParams, '--max-model-len=4096'];
+      ref.current.form.setFieldValue(
+        ['roles', 0, 'backend_parameters'],
+        nextParams
+      );
+      context.onValuesChange(
+        { roles: [{ backend_parameters: nextParams }] },
+        ref.current.form.getFieldsValue()
+      );
+    });
+    assert.equal(onValuesChange.mock.callCount(), 1);
+    assert.equal(
+      hasRecreateRelevantChanges({
+        currentValues: ref.current.getFieldsValue(),
+        allStoreValues: ref.current.getFieldsValue(true),
+        originalValues: initialValues
+      }),
+      true
+    );
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+test('cross-vendor cluster switch clears stale vendor and cluster-scoped role selectors', async () => {
+  resolutionRequests.mock.resetCalls();
+  resolveMode = async ({ cluster_id, vendor, ...rest }: any) =>
+    cluster_id === 2
+      ? {
+          ...partitionResolution({
+            ...rest,
+            vendor,
+            vendors: ['ascend']
+          }),
+          mode: vendor ? null : 'vllm-alternate',
+          vendor: vendor ?? 'ascend',
+          candidate_vendors: vendor ? [] : ['ascend']
+        }
+      : partitionResolution({ ...rest, vendor, vendors: ['nvidia'] });
+  const roles = createDefaultRoles().map((role) =>
+    role.name === 'router'
+      ? {
+          ...role,
+          worker_selector: { 'worker-name': 'node-1' },
+          scheduleType: 'manual'
+        }
+      : {
+          ...role,
+          gpu_selector: { gpu_ids: ['node-1:gpu:0'], gpus_per_replica: 1 },
+          gpu_type_selector: { type: 'nvidia-a100' },
+          worker_selector: { zone: 'z1' },
+          extended_kv_cache: {
+            enabled: true,
+            mode: 'shared',
+            cache_service_id: 999
+          }
+        }
+  );
+  const { root, ref } = await renderForm({
+    mode: 'vllm-nixl',
+    vendor: 'nvidia',
+    roles,
+    workers: [
+      { cluster_id: 1, vendors: ['nvidia'] },
+      { cluster_id: 2, vendors: ['ascend'] }
+    ]
+  });
+  try {
+    await act(async () => {
+      ref.current.form.setFieldValue('cluster_id', 2);
+      await basicProps.handleClusterChange(2);
+    });
+    const lastRequest = resolutionRequests.mock.calls.at(-1)?.arguments[0];
+    assert.equal(lastRequest.cluster_id, 2);
+    assert.equal(lastRequest.vendor, undefined);
+    assert.equal(
+      ref.current.form.getFieldValue(['disaggregation', 'mode']),
+      'vllm-alternate'
+    );
+    assert.equal(
+      ref.current.form.getFieldValue(['disaggregation', 'vendor']),
+      'ascend'
+    );
+    const updatedRoles = ref.current.form.getFieldValue('roles');
+    for (const role of updatedRoles) {
+      assert.equal(role.gpu_selector, null);
+      assert.equal(role.gpu_type_selector, null);
+      assert.equal(role.worker_selector, null);
+    }
+    assert.equal(
+      updatedRoles.find((role: any) => role.name === 'router').scheduleType,
+      'auto'
+    );
+    assert.equal(
+      updatedRoles.find((role: any) => role.name === 'prefill')
+        .extended_kv_cache.enabled,
+      false
+    );
+    assert.equal(
+      updatedRoles.find((role: any) => role.name === 'prefill')
+        .extended_kv_cache.cache_service_id,
+      null
+    );
+  } finally {
+    resolveMode = defaultResolution;
     await act(async () => root.unmount());
   }
 });

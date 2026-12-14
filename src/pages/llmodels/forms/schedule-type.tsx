@@ -119,10 +119,8 @@ const ScheduleTypeForm: React.FC<ScheduleTypeFormProps> = ({ namePrefix }) => {
   // Deliberately NOT prefixed: one group deploys into one cluster, so the
   // cluster (and the GPU inventory it scopes) is model-level by construction.
   const clusterId = Form.useWatch('cluster_id', form);
-  const GPUsPerReplicas = Form.useWatch(
-    path('gpu_selector', 'gpus_per_replica'),
-    form
-  );
+  const gpuCountPath = path('gpu_selector', 'gpus_per_replica');
+  const GPUsPerReplicas = Form.useWatch(gpuCountPath, form);
 
   // vGPU slicing requests an InstanceType out of the cluster's own catalog,
   // and a Docker cluster publishes none — so whole cards are the only GPU
@@ -208,8 +206,8 @@ const ScheduleTypeForm: React.FC<ScheduleTypeFormProps> = ({ namePrefix }) => {
     onValuesChange?.({}, form.getFieldsValue());
   };
 
-  const handleGpuSelectorChange = (value: any[]) => {
-    if (value.length > 0) {
+  const handleGpuSelectorChange = (value?: any[]) => {
+    if (value?.length) {
       onValuesChange?.({}, form.getFieldsValue());
     } else {
       clearCacheFormValues?.();
@@ -375,10 +373,7 @@ const ScheduleTypeForm: React.FC<ScheduleTypeFormProps> = ({ namePrefix }) => {
                     onChange={handleGpuSelectorChange}
                   ></SealCascader>
                 </Form.Item>
-                <Form.Item
-                  name={path('gpu_selector', 'gpus_per_replica')}
-                  style={{ marginBottom: 12 }}
-                >
+                <Form.Item name={gpuCountPath} style={{ marginBottom: 12 }}>
                   <SealSelect
                     label={intl.formatMessage({
                       id: 'models.form.gpusperreplica'

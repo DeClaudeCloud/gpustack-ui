@@ -15,7 +15,13 @@ import { createRoot } from 'react-dom/client';
 const empty = () => null;
 const showError = mock.fn((_message: string) => undefined);
 const setWarningStatus = mock.fn((_status: any) => undefined);
+const handleBackendChangeBefore = mock.fn((_data: any) => ({ show: false }));
 let formOnValuesChange: ((changed: any, all: any) => void) | undefined;
+let formOnBackendChange: ((backend: string) => void) | undefined;
+let fieldsValueOverride: { active: boolean; value: any } = {
+  active: false,
+  value: undefined
+};
 
 mock.module('@umijs/max', {
   namedExports: {
@@ -46,7 +52,7 @@ mock.module(new URL('../../../hooks/index.ts', import.meta.url).href, {
   namedExports: {
     useCheckCompatibility: () => ({
       checkTokenRef: { current: null },
-      handleBackendChangeBefore: () => ({ show: false }),
+      handleBackendChangeBefore,
       setWarningStatus,
       warningStatus: { show: false, message: '' }
     })
@@ -111,22 +117,43 @@ let writes: any[] = [];
 // values: only getFieldsValue(true) includes the __injected record.
 const DataForm = forwardRef((props: any, ref: any) => {
   formOnValuesChange = props.onValuesChange;
+  formOnBackendChange = props.onBackendChange;
   const { getGPUOptionList } = useGenerateGPUOptions();
   useImperativeHandle(ref, () => ({
     getBackendOptions: async () => {},
     getFieldsValue: (all = false) =>
-      all
-        ? store
-        : {
-            ...store,
-            roles: store.roles?.map(
-              ({ __injected: _injected, ...role }: any) => role
-            )
-          },
+      fieldsValueOverride.active
+        ? fieldsValueOverride.value
+        : all
+          ? store
+          : {
+              ...store,
+              ...(store.disaggregation
+                ? {
+                    disaggregation: {
+                      mode: store.disaggregation.mode,
+                      vendor: store.disaggregation.vendor
+                    }
+                  }
+                : {}),
+              roles: store.roles?.map(
+                ({ __injected: _injected, ...role }: any) => role
+              )
+            },
     getGPUOptionList,
     setFieldsValue: (values: any) => {
       writes.push(values);
       store = { ...store, ...values };
+    },
+    setFieldValue: (path: [string, number, string], value: unknown) => {
+      const [root, index, field] = path;
+      assert.equal(root, 'roles');
+      assert.equal(field, 'gpu_selector');
+      const roles = store.roles.map((role: any, i: number) =>
+        i === index ? { ...role, [field]: value } : role
+      );
+      writes.push({ roles });
+      store = { ...store, roles };
     }
   }));
   return null;
@@ -188,7 +215,10 @@ const mountModal = (t: TestContext) => {
   requests.length = 0;
   showError.mock.resetCalls();
   setWarningStatus.mock.resetCalls();
+  handleBackendChangeBefore.mock.resetCalls();
   formOnValuesChange = undefined;
+  formOnBackendChange = undefined;
+  fieldsValueOverride = { active: false, value: undefined };
   writes = [];
   const root = createRoot(dom.window.document.getElementById('root')!);
   const render = async (open: boolean, data: any) => {
@@ -210,12 +240,13 @@ const mountModal = (t: TestContext) => {
     );
   };
   return {
-    async open(roles: any[], clusterId = 1) {
+    async open(roles: any[], clusterId = 1, extra: Record<string, any> = {}) {
       store = {
         backend: 'vLLM',
         cluster_id: clusterId,
         source: 'local_path',
-        roles
+        roles,
+        ...extra
       };
       await render(true, store);
     },
@@ -395,15 +426,27 @@ test('closing cancels the inventory timer before it can use a new drawer', async
 test('scaling PD role replicas does not trigger recreation warning while role param edits do', async (t) => {
   const modal = mountModal(t);
   try {
-    await modal.open([
-      role({ name: 'prefill', replicas: 1 }),
-      role({
-        name: 'decode',
-        replicas: 1,
-        gpu_selector: { gpu_ids: ['gpu-2'], gpus_per_replica: 1 }
-      }),
-      { name: 'router', replicas: 1 }
-    ]);
+    await modal.open(
+      [
+        role({ name: 'prefill', replicas: 1 }),
+        role({
+          name: 'decode',
+          replicas: 1,
+          gpu_selector: { gpu_ids: ['gpu-2'], gpus_per_replica: 1 }
+        }),
+        { name: 'router', replicas: 1 }
+      ],
+      1,
+      {
+        disaggregation: {
+          mode: 'vllm-nixl',
+          vendor: null,
+          readiness: 'any_per_role',
+          kv_load_failure_policy: 'fail'
+        },
+        gather: null
+      }
+    );
     await modal.startInventory();
     store = {
       ...store,
@@ -473,6 +516,50 @@ test('scaling PD role replicas does not trigger recreation warning while role pa
       'models.form.update.tips'
     );
   } finally {
+    await modal.unmount();
+  }
+});
+
+test('closing or unmounting cancels pending async backend change timer and guards missing form data', async (t) => {
+  const modal = mountModal(t);
+  try {
+    await modal.open([role()]);
+    // Closing the drawer cancels the pending 100ms backend change callback.
+    await act(async () => {
+      formOnBackendChange?.('SGLang');
+    });
+    await modal.close();
+    await act(async () => t.mock.timers.tick(200));
+    assert.equal(handleBackendChangeBefore.mock.callCount(), 0);
+
+    // Rapid backend changes reschedule and only fire once.
+    await modal.open([role()]);
+    await act(async () => {
+      formOnBackendChange?.('SGLang');
+      formOnBackendChange?.('vLLM');
+      t.mock.timers.tick(100);
+    });
+    assert.equal(handleBackendChangeBefore.mock.callCount(), 1);
+
+    // Missing form data returns safely without invoking handleBackendChangeBefore.
+    handleBackendChangeBefore.mock.resetCalls();
+    fieldsValueOverride = { active: true, value: undefined };
+    await act(async () => {
+      formOnBackendChange?.('SGLang');
+      t.mock.timers.tick(100);
+    });
+    assert.equal(handleBackendChangeBefore.mock.callCount(), 0);
+    fieldsValueOverride = { active: false, value: undefined };
+
+    // Unmounting cancels a pending timer.
+    await act(async () => {
+      formOnBackendChange?.('llama-box');
+    });
+    await modal.unmount();
+    await act(async () => t.mock.timers.tick(200));
+    assert.equal(handleBackendChangeBefore.mock.callCount(), 0);
+  } finally {
+    fieldsValueOverride = { active: false, value: undefined };
     await modal.unmount();
   }
 });

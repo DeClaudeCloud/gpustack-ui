@@ -1,4 +1,46 @@
 export default {
+  'benchmark.detail.image.textOnlyStage':
+    '本阶段未发送图像，纯文本请求旁路 Encoder。',
+  'benchmark.form.image.dataset': '合成图文',
+  'benchmark.form.image.title': '图像负载',
+  'benchmark.form.image.percent': '图文请求占比（%）',
+  'benchmark.form.image.count': '每个图文请求的图片数',
+  'benchmark.form.image.format': '图片格式',
+  'benchmark.form.image.resolution': '图片分辨率（宽 × 高）',
+  'benchmark.form.image.customResolution': '自定义',
+  'benchmark.form.image.width': '宽度（像素）',
+  'benchmark.form.image.height': '高度（像素）',
+  'benchmark.form.image.textTokens': '文本输入 Token 长度',
+  'benchmark.form.image.positiveInteger': '请输入正整数。',
+  'benchmark.form.image.integerRange': '请输入 {min} 到 {max} 之间的整数。',
+  'benchmark.form.image.formatRequired': '请选择图片格式。',
+  'benchmark.form.image.tooManyPixels':
+    '每个请求中的图片总像素数最多为 {max, number}。',
+  'benchmark.form.image.summary':
+    '{image}% 图文 · {text}% 纯文本 · 每个图文请求 {count} 张 {format}（{width} × {height}）',
+  'benchmark.form.image.targetUnsupported':
+    '当前部署声明不支持图像输入。请为此工作负载选择支持图像的压测目标。',
+  'benchmark.detail.image.requestType': '请求类型',
+  'benchmark.detail.image.all': '全部',
+  'benchmark.detail.image.image': '图文',
+  'benchmark.detail.image.text': '纯文本',
+  'benchmark.detail.image.noRequests': '本阶段没有这类请求。',
+  'benchmark.detail.image.modalitiesUnavailable':
+    '本阶段的请求类型统计不可用。',
+  'benchmark.detail.image.successShare': '请求成功率',
+  'benchmark.detail.image.actualShare': '实测图文请求占比',
+  'benchmark.detail.image.count': '已发送图片数',
+  'benchmark.detail.image.pixels': '已发送图片像素数',
+  'benchmark.detail.image.bytes': '已发送图片字节数',
+  'benchmark.detail.image.inputTokens': '输入 Token（含图像 Token）',
+  'benchmark.detail.image.textOutputTokenLength': '文本输入／输出 Token 长度',
+  'benchmark.detail.image.stageSeed': '本测点使用的图片种子',
+  'benchmark.detail.image.seedPolicy': '图片种子策略',
+  'benchmark.detail.image.perStageSeed': '按测点派生',
+  'benchmark.detail.image.fixedStageSeed': '各测点复用同一种子',
+  'benchmark.detail.image.topology': '部署拓扑',
+  'benchmark.detail.image.unknownTopology': '未知',
+  'benchmark.detail.image.aggregateTopology': '聚合部署',
   'benchmark.storage.title': '归档存储',
   'benchmark.storage.used': '已保存的监控数据',
   'benchmark.storage.remaining': '可用容量',
@@ -165,6 +207,8 @@ export default {
   'benchmark.button.compare': '对比',
   'benchmark.table.model': '模型',
   'benchmark.form.target': '压测目标',
+  'benchmark.form.clone.targetUnavailable':
+    '原压测目标当前不可用。请选择可用目标，已克隆的工作负载设置会保留。',
   'benchmark.table.dataset': '数据集',
   'benchmark.table.requestRate': '请求率',
   'benchmark.table.gpu': 'GPU ',
@@ -566,6 +610,12 @@ export default {
   'benchmark.env.runtimeVersion': '运行时版本',
   'benchmark.env.driverVersion': '驱动版本',
   'benchmark.env.cpuCounts': 'CPU 核心数',
+  'benchmark.table.export.config': '导出配置',
+  'benchmark.button.import': '导入配置',
+  'benchmark.import.select': '选择配置',
+  'benchmark.import.invalid': '请选择 GPUStack 导出的基准测试配置 JSON 文件。',
+  'benchmark.import.review':
+    '请检查负载设置和环境变量，并在当前服务器上选择测试目标。',
   'benchmark.table.export.results': '导出结果',
   'benchmark.form.nonLlmModel.tips': '基准测试目前仅支持 LLM 模型',
   'benchmark.detail.result.duration': '耗时',
@@ -585,6 +635,7 @@ export default {
   'benchmark.form.targetMode.tips.results':
     '路由模式把 server 的代理算进链路：高并发下代理可能先于部署成为瓶颈并丢请求，而被丢掉的请求不计入延迟，会让 TTFT / TPOT 看起来更好。读路由模式的结果必须连同错误数和未完成数一起看。',
   'benchmark.detail.targetMode.route': '路由（测部署）· {route}',
+  'benchmark.detail.targetMode.router': '实例（测 Router）',
   'benchmark.form.target.route': '路由',
   'benchmark.form.target.route.empty':
     '该集群下没有指向可服务 LLM 的路由。先部署一条路由，或改用实例形态。',
@@ -733,5 +784,10 @@ export default {
   'benchmark.monitoring.directRouterObservation':
     '本次直连 PD Router，未经过 GPUStack 网关。当前未提供独立入口 TTFT／请求耗时指标；仍可查看客户端结果及 Router、P/D 观测。',
   'benchmark.monitoring.directInstanceObservation':
-    '本次直连实例，未经过 GPUStack 网关；仍可查看客户端结果及实例观测。'
+    '本次直连实例，未经过 GPUStack 网关；仍可查看客户端结果及实例观测。',
+  'benchmark.form.env.error.invalidKey':
+    '环境变量名 "{key}" 无效，仅允许字母、数字和下划线，且不能以数字开头。',
+  'benchmark.form.env.error.reservedKey':
+    '环境变量 "{key}" 为 GPUStack 保留变量，不能在基准测试中配置。',
+  'benchmark.form.env.error.nulValue': '环境变量 "{key}" 的值不能包含空字节。'
 };

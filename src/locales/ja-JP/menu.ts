@@ -49,7 +49,7 @@ export default {
   'menu.models.userModels': 'モデル',
   'menu.resources.clusterDetail': 'クラスターの詳細',
   'menu.resources.clusterCreate': 'クラスターを作成',
-  'menu.models.backendsList': '推論バックエンド',
+  'menu.models.backendsList': 'バックエンド',
   'menu.models.kvCache': 'KV キャッシュ',
   'menu.models.kvCacheDetail': 'KV キャッシュの詳細',
   'menu.gpuService': 'GPU サービス',
@@ -58,5 +58,11 @@ export default {
   'menu.gpuService.templates': 'テンプレート',
   'menu.gpuService.storage': 'ストレージ',
   'menu.gpuService.storageTypes': 'ストレージタイプ',
-  'menu.gpuService.publicKeys': 'SSH 公開鍵'
+  'menu.gpuService.publicKeys': 'SSH 公開鍵',
+  'menu.gateway': 'ゲートウェイ',
+  'menu.gateway.routes': 'ルート',
+  'menu.gateway.providers': 'プロバイダー',
+  'menu.gateway.audit': '監査',
+  'menu.gateway.mcp': 'MCP',
+  'menu.gateway.plugins': 'プラグイン'
 };
