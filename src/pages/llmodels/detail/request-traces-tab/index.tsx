@@ -1,5 +1,4 @@
 import { getDocumentationUrl } from '@/utils/documentation';
-import { ReloadOutlined } from '@ant-design/icons';
 import {
   AutoTooltip,
   BaseSelect,
@@ -20,6 +19,8 @@ import {
   Typography
 } from 'antd';
 import { useRef, useState } from 'react';
+import { isPDModel, RoleValueMap } from '../../config';
+import { isGPUDeploymentRole } from '../../utils/pd-role-backends';
 import { useDetail } from '../config/context';
 import {
   formatTraceDate,
@@ -30,13 +31,31 @@ import {
   type TraceMessage
 } from './presentation';
 import RequestDurationCell from './request-duration-cell';
-import { tracePageSize, type TraceFilters, type TraceRecord } from './requests';
-import TraceDetails, { RequestTraceStatus } from './trace-details';
+import RequestHttpStatus from './request-http-status';
+import {
+  tracePageSize,
+  type TraceFilters,
+  type TraceHttpStatusFilter,
+  type TraceRecord,
+  type TraceScope
+} from './requests';
+import TraceDetails from './trace-details';
 import styles from './trace-filters.module.less';
 import TraceTimeRangeControl from './trace-time-range';
 import { defaultFilters, useTraceData } from './use-trace-data';
 
-const outcomes = ['success', 'error', 'cancelled', 'unknown'] as const;
+const scopes: { value: TraceScope; label: string }[] = [
+  { value: 'platform', label: 'platformScope' },
+  { value: 'router', label: 'routerScope' },
+  { value: 'engine', label: 'engineScope' }
+];
+const httpStatusFilters: TraceHttpStatusFilter[] = [
+  '2xx',
+  '3xx',
+  '4xx',
+  '5xx',
+  'disconnected'
+];
 
 export default function RequestTracesTab({
   modelId,
@@ -46,10 +65,11 @@ export default function RequestTracesTab({
   tenant: string;
 }) {
   const intl = useIntl();
-  const { instances } = useDetail();
+  const { model, instances } = useDetail();
   const t: TraceMessage = (key, values) =>
     intl.formatMessage({ id: `requestTracing.${key}` }, values);
   const [filtersForm] = Form.useForm<TraceFilters>();
+  const scope = Form.useWatch('scope', filtersForm) ?? defaultFilters.scope;
   const activeFilters = useRef(defaultFilters);
   const pageCursors = useRef<string[]>([]);
   const [page, setPage] = useState(1);
@@ -59,15 +79,22 @@ export default function RequestTracesTab({
   const tracingEnabled = !!capabilities?.tracing_enabled;
   const listAvailable =
     tracingEnabled && !!capabilities?.trace_query_configured;
-  const instanceOptions = (instances.data ?? []).map((instance) => ({
+  const modelInstances = instances.data ?? [];
+  const plainDeployment = model.data != null && !isPDModel(model.data);
+  const instancesForScope = (scope: TraceScope) =>
+    modelInstances.filter(({ role }) => {
+      if (role == null) return plainDeployment && scope !== 'router';
+      if (scope === 'engine') return isGPUDeploymentRole(role);
+      return role === RoleValueMap.Router;
+    });
+  const instanceOptions = instancesForScope(scope).map((instance) => ({
     label: instance.name,
     value: instance.id
   }));
-  const instanceName = (id: number | null) =>
-    id == null
-      ? '—'
-      : (instanceOptions.find((instance) => instance.value === id)?.label ??
-        `#${id}`);
+  const instanceName = (id: number | null, recordedName?: string | null) =>
+    modelInstances.find((instance) => instance.id === id)?.name ||
+    recordedName ||
+    (id == null ? '—' : `#${id}`);
   const rows = trace.rows.data?.items ?? [];
   const nextCursor = trace.rows.data?.next_cursor;
 
@@ -76,11 +103,29 @@ export default function RequestTracesTab({
     trace.closeDetail();
   };
   const apply = (values: TraceFilters) => {
-    activeFilters.current = { ...values, q: values.q || undefined };
+    const next = { ...values, q: values.q || undefined };
+    if (next.scope === 'engine' && next.http_status !== undefined) {
+      filtersForm.setFieldValue('http_status', undefined);
+      next.http_status = undefined;
+    }
+    if (
+      next.instance_id != null &&
+      !instancesForScope(next.scope).some(({ id }) => id === next.instance_id)
+    ) {
+      filtersForm.setFieldValue('instance_id', undefined);
+      next.instance_id = undefined;
+    }
+    activeFilters.current = next;
     pageCursors.current = [];
     setPage(1);
     closeDetails();
     void trace.loadRows(activeFilters.current);
+  };
+  const changeScope = (
+    changed: Partial<TraceFilters>,
+    values: TraceFilters
+  ) => {
+    if (changed.scope) apply(values);
   };
   const refresh = () => {
     closeDetails();
@@ -106,7 +151,7 @@ export default function RequestTracesTab({
   };
   const openDetails = (row: TraceRecord) => {
     setSelected(row);
-    void trace.loadDetail(row);
+    void trace.loadDetail(row, activeFilters.current.scope);
   };
 
   if (!capabilities && !trace.capabilities.error) return <Skeleton active />;
@@ -118,8 +163,8 @@ export default function RequestTracesTab({
       minWidth: 342,
       maxWidth: 420,
       render: (_: unknown, row: TraceRecord) => {
-        const identifier = row.request_id ?? formatTraceId(row.trace_id);
-        const instance = row.instance_name ?? instanceName(row.instance_id);
+        const identifier = row.request_id || formatTraceId(row.trace_id);
+        const instance = instanceName(row.instance_id, row.instance_name);
         return (
           <Flex vertical gap={2} style={{ minWidth: 0 }}>
             <Flex align="center" gap={4}>
@@ -159,12 +204,12 @@ export default function RequestTracesTab({
       )
     },
     {
-      dataIndex: 'outcome',
-      title: t('state'),
-      minWidth: 118,
+      dataIndex: 'status_code',
+      title: t('httpStatus'),
+      minWidth: 132,
       span: 0.8,
       render: (_: unknown, row: TraceRecord) => (
-        <RequestTraceStatus row={row} t={t} statusCodeInTooltip />
+        <RequestHttpStatus observation={row} t={t} />
       )
     },
     {
@@ -200,6 +245,14 @@ export default function RequestTracesTab({
   ];
 
   const error = trace.capabilities.error ?? trace.rows.error;
+  const rowsErrorResponse = (
+    trace.rows.error as {
+      response?: { status?: number; data?: { details?: { code?: string } } };
+    } | null
+  )?.response;
+  const searchLimitReached =
+    rowsErrorResponse?.status === 503 &&
+    rowsErrorResponse.data?.details?.code === 'trace_search_limit';
   const loading = trace.capabilities.loading || trace.rows.loading;
   const documentationLink = (
     <Button
@@ -221,6 +274,7 @@ export default function RequestTracesTab({
           type="error"
           showIcon
           title={t('queryFailed')}
+          description={searchLimitReached ? t('narrowSearch') : undefined}
           action={
             <Button size="small" onClick={retry}>
               {t('retry')}
@@ -257,57 +311,57 @@ export default function RequestTracesTab({
             form={filtersForm}
             initialValues={defaultFilters}
             layout="horizontal"
-            colon={false}
-            labelAlign="left"
             className={styles.filterForm}
             onFinish={apply}
+            onValuesChange={changeScope}
           >
             <Flex gap={12} align="start" wrap="wrap">
-              <Form.Item
-                className={styles.identifier}
-                name="q"
-                label={t('identifier')}
-              >
-                <Input allowClear placeholder={t('identifierPlaceholder')} />
+              <Form.Item className={styles.scope} name="scope">
+                <BaseSelect
+                  aria-label={t('scope')}
+                  options={scopes.map(({ value, label }) => ({
+                    value,
+                    label: t(label)
+                  }))}
+                />
+              </Form.Item>
+              <Form.Item className={styles.identifier} name="q">
+                <Input
+                  allowClear
+                  aria-label={t('identifier')}
+                  placeholder={t('identifierPlaceholder')}
+                />
               </Form.Item>
               <Form.Item className={styles.range} name="range">
                 <TraceTimeRangeControl />
               </Form.Item>
-              <Form.Item
-                className={styles.outcome}
-                name="outcome"
-                label={t('state')}
-              >
+              {scope !== 'engine' && (
+                <Form.Item className={styles.httpStatus} name="http_status">
+                  <BaseSelect
+                    allowClear
+                    aria-label={t('httpStatus')}
+                    placeholder={t('allHttpStatuses')}
+                    options={httpStatusFilters.map((value) => ({
+                      value,
+                      label: value === 'disconnected' ? t(value) : value
+                    }))}
+                  />
+                </Form.Item>
+              )}
+              <Form.Item className={styles.instance} name="instance_id">
                 <BaseSelect
                   allowClear
-                  placeholder={t('allStates')}
-                  options={outcomes.map((value) => ({
-                    value,
-                    label: t(value)
-                  }))}
-                />
-              </Form.Item>
-              <Form.Item
-                className={styles.instance}
-                name="instance_id"
-                label={t('instance')}
-              >
-                <BaseSelect
-                  allowClear
+                  aria-label={t('instance')}
                   placeholder={t('allInstances')}
                   options={instanceOptions}
                 />
               </Form.Item>
               <Flex gap={8} align="center">
-                <Button
-                  type="primary"
-                  htmlType="submit"
-                  loading={trace.rows.loading}
-                >
+                <Button type="primary" htmlType="submit">
                   {t('search')}
                 </Button>
                 <Button
-                  type="link"
+                  type="default"
                   onClick={() => {
                     filtersForm.resetFields();
                     apply(defaultFilters);
@@ -318,18 +372,8 @@ export default function RequestTracesTab({
               </Flex>
             </Flex>
           </Form>
-          <Flex align="center" gap={12} wrap="wrap" justify="space-between">
-            <Typography.Text strong>{t('recentRecords')}</Typography.Text>
-            <Flex align="center" gap={8}>
-              <Button
-                icon={<ReloadOutlined />}
-                loading={loading}
-                onClick={refresh}
-                aria-label={t('refresh')}
-              />
-            </Flex>
-          </Flex>
-          {loading || rows.length || page > 1 ? (
+          <Typography.Text strong>{t('recentRecords')}</Typography.Text>
+          {loading || rows.length || page > 1 || nextCursor ? (
             <ConfigProvider
               theme={{ components: { Table: { cellPaddingInline: 8 } } }}
             >
@@ -345,12 +389,15 @@ export default function RequestTracesTab({
                   error != null || loading ? (
                     <></>
                   ) : (
-                    <Empty description={t('noRecords')} />
+                    <Empty
+                      description={t(nextCursor ? 'emptyPage' : 'noRecords')}
+                    />
                   )
                 }
                 pagination={
                   page > 1 || nextCursor
                     ? {
+                        size: 'middle',
                         current: page,
                         pageSize: tracePageSize,
                         // The next cursor makes one additional page reachable.
@@ -375,7 +422,7 @@ export default function RequestTracesTab({
             t={t}
             onClose={closeDetails}
             onRetry={() => {
-              if (selected) void trace.loadDetail(selected);
+              if (selected) openDetails(selected);
             }}
           />
         </>

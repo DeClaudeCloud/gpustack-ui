@@ -61,7 +61,7 @@ mock.module('@gpustack/core-ui', {
     LabelInfo: empty,
     AutoComplete: InputField,
     CheckboxField: InputField,
-    Input: { Input: InputField },
+    Input: { Input: InputField, TextArea: InputField },
     InputNumber: InputField,
     Select: ({ value, onChange, options, label }: any) =>
       createElement(
@@ -208,7 +208,7 @@ after(() => dom.window.close());
 
 const { Form } = await import('antd');
 const { FormContext } = await import('../../config/form-context.ts');
-const { createDefaultRoles, rolesForTopology } =
+const { createDefaultRoles, rolesForTopology, rolesSpecToForm } =
   await import('../roles/transform.ts');
 let formContext: any;
 mock.module(new URL('../basic.tsx', import.meta.url).href, {
@@ -1246,6 +1246,57 @@ test('saving an existing PD deployment preserves inherited speculative decoding'
   }
 });
 
+for (const realAction of ['edit', 'copy'] as const) {
+  test(`${realAction} keeps legacy speculative fields only for unchanged settings on the original deployment`, async () => {
+    const mtp = {
+      enabled: true,
+      algorithm: 'mtp',
+      draft_model: 'org/mtp-head',
+      num_draft_tokens: 4
+    };
+    const saved = { ...mtp, ngram_max_match_length: 10 };
+    const disabled = { enabled: false, ngram_min_match_length: 1 };
+    const roles = rolesSpecToForm([
+      { name: 'prefill', replicas: 1, speculative_config: disabled },
+      { name: 'decode', replicas: 1, speculative_config: saved },
+      { name: 'router', replicas: 1 }
+    ]);
+    enablePreviewCommit = true;
+    const form = await renderForm(true, false, undefined, {
+      roles,
+      realAction,
+      pdPlanRequired: true
+    });
+    const save = async (expected: typeof mtp) => {
+      const result = await form.submit();
+      assert.equal(result.pd_plan_commit.preview_token, 'fixture-token');
+      assert.deepEqual(result.roles, lastPreviewDraft.deployment.roles);
+      assert.deepEqual(
+        result.roles[0].speculative_config,
+        realAction === 'edit' ? disabled : { enabled: false }
+      );
+      assert.deepEqual(result.roles[1].speculative_config, expected);
+      assert.equal('savedMtpDraftModel' in result.roles[1], false);
+    };
+    try {
+      const instance = form.ref.current.form;
+      const depth = ['roles', 1, 'speculative_config', 'num_draft_tokens'];
+      await act(async () =>
+        instance.setFieldValue(['roles', 1, 'replicas'], 2)
+      );
+      await save(realAction === 'edit' ? saved : mtp);
+      await act(async () => instance.setFieldValue(depth, 3));
+      await save({ ...mtp, num_draft_tokens: 3 });
+      await act(async () => instance.setFieldValue(depth, 4));
+      await save(realAction === 'edit' ? saved : mtp);
+    } finally {
+      await form.unmount();
+      enablePreviewCommit = false;
+      lastPreviewDraft = undefined;
+    }
+  });
+}
+
 test('E/P/D preview excludes Encoder from inherited speculative decoding', async (context) => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   const speculativeConfig = {
@@ -1774,5 +1825,40 @@ test('enabling PD on an ordinary deployment in Edit mode and Copy mode evaluate 
     context.mock.timers.reset();
     enablePreviewCommit = false;
     lastPreviewDraft = undefined;
+  }
+});
+
+test('changing PD recipes replaces deployment env and preserves the selected transport across clusters', async () => {
+  const { leaveRecipeGroup, enterRecipeGroup } =
+    await import('../../components/recipe/apply-roles.ts');
+  const form = await renderForm(false, true);
+  const apply = async (name: 'A' | 'B', cluster_id: number, mode: string) => {
+    await act(async () => {
+      await leaveRecipeGroup(form.ref.current);
+    });
+    await form.applyCatalogSpec({ ...catalogSpec(name), cluster_id });
+    await act(async () => {
+      await enterRecipeGroup(form.ref.current, {
+        disaggregation: { mode },
+        roles: [{ name: 'prefill' }, { name: 'decode' }, { name: 'router' }]
+      });
+    });
+  };
+  try {
+    await apply('A', 1, 'vllm-nixl');
+    await apply('B', 2, 'vllm-mooncake');
+    const payload = await form.submit();
+    assert.deepEqual(payload.env, catalogSpec('B').env);
+    assert.equal(payload.disaggregation.mode, 'vllm-mooncake');
+    await act(async () => {
+      await leaveRecipeGroup(form.ref.current);
+    });
+    assert.equal(form.switchChecked(), 'false');
+    assert.deepEqual(
+      form.values().backend_parameters,
+      catalogSpec('B').backend_parameters
+    );
+  } finally {
+    await form.unmount();
   }
 });

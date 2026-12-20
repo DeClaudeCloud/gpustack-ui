@@ -4,16 +4,23 @@ import {
   DO_NOT_NOTIFY_RECREATE_ROLE_FIELDS,
   ScheduleValueMap
 } from '../../config';
-import { RoleFormItem } from '../../config/types';
+import { LoraListItem, RoleFormItem } from '../../config/types';
+import { normalizeLoraAdapterForCompare } from '../../forms/lora-form-values';
 import { rolesFormToPayload } from '../../forms/roles/transform';
 
 const DISAGGREGATION_EDITABLE_FIELDS = ['mode', 'vendor'];
 
 const ROLE_STRUCTURED_OBJECT_FIELDS = [
   'extended_kv_cache',
+  'speculative_config',
   'gpu_selector',
   'gpu_type_selector',
   'resources'
+] as const;
+
+const MONOLITHIC_TOGGLE_STRUCT_FIELDS = [
+  'extended_kv_cache',
+  'speculative_config'
 ] as const;
 
 const PD_MODEL_LEVEL_OMIT_FIELDS = [
@@ -136,6 +143,11 @@ const normalizeStructuredObject = (
   const cleaned = pruneNilEmptyFields(source);
   return _.isEmpty(cleaned) ? null : cleaned;
 };
+
+const normalizeMonolithicToggleObject = (
+  value: Record<string, any> | null | undefined
+): Record<string, any> | null =>
+  value?.enabled ? normalizeStructuredObject(value) : null;
 
 const normalizeModelLevelForPDCompare = (
   values: Record<string, any>,
@@ -296,6 +308,11 @@ export const hasRecreateRelevantChanges = ({
     );
   }
 
+  const normalizeAutoGpuSelector = (value: any) => {
+    const cleaned = pruneNilEmptyFields(value);
+    return isNilOrEmpty(cleaned) ? null : cleaned;
+  };
+
   let alldata: Record<string, any> = {};
   if (current.scheduleType === ScheduleValueMap.Manual) {
     alldata = {
@@ -307,11 +324,39 @@ export const hasRecreateRelevantChanges = ({
     alldata = {
       ..._.omit(current, ['gpu_selector']),
       env: resolveFieldValue(current, original, 'env'),
-      worker_selector: resolveFieldValue(current, original, 'worker_selector')
+      worker_selector: resolveFieldValue(current, original, 'worker_selector'),
+      gpu_selector: normalizeAutoGpuSelector(
+        resolveFieldValue(current, original, 'gpu_selector')
+      )
     };
   }
 
   const originalData = _.pick(original, Object.keys(alldata));
+  if ('lora_list' in alldata || 'lora_list' in store) {
+    // Save reads LoRA entries from the store even when Advanced is unmounted.
+    const adapters: LoraListItem[] | null | undefined =
+      'lora_list' in store ? store.lora_list : alldata.lora_list;
+    const originalAdapters: LoraListItem[] | null | undefined =
+      original.lora_list;
+    const basePath = store.local_path ?? current.local_path;
+    alldata.lora_list = (adapters || []).map((entry) =>
+      normalizeLoraAdapterForCompare(entry, basePath)
+    );
+    originalData.lora_list = (originalAdapters || []).map((entry) =>
+      normalizeLoraAdapterForCompare(entry)
+    );
+  }
+  MONOLITHIC_TOGGLE_STRUCT_FIELDS.forEach((field) => {
+    if (field in alldata) {
+      alldata[field] = normalizeMonolithicToggleObject(alldata[field]);
+      originalData[field] = normalizeMonolithicToggleObject(original[field]);
+    }
+  });
+  if (current.scheduleType !== ScheduleValueMap.Manual) {
+    originalData.gpu_selector = normalizeAutoGpuSelector(
+      originalData.gpu_selector
+    );
+  }
 
   return !_.isEqualWith(
     _.omit(alldata, DO_NOT_NOTIFY_RECREATE),

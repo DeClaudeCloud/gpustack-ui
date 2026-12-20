@@ -1,8 +1,6 @@
 // columns.ts
 import { systemConfigAtom } from '@/atoms/system';
-import { StatusMaps } from '@/config';
 import { OPENAI_COMPATIBLE, tableSorter } from '@/config/settings';
-import { TargetStatusValueMap } from '@/pages/model-routes/config';
 import { usePluginListColumns } from '@/plugins/list-extra-columns';
 import {
   HistoryOutlined,
@@ -34,20 +32,19 @@ import {
   isPDModel,
   modelCategoriesMap,
   modelReplicaCounts,
-  ModelStateLabelMap,
-  ModelStateMap,
-  ModelStateValueMap,
-  MyModelsStatusLabelMap,
-  MyModelsStatusValueMap
+  modelSourceMap
 } from '../config';
 import { generateSource } from '../config/button-actions';
 import { ListItem, RoleSpec } from '../config/types';
+import { backendOptionsMap } from '../constants/backend-parameters';
 import {
   canPauseDeployment,
   canResumeDeployment,
   isSchedulePaused,
   isWaitingForSchedule
 } from '../utils/deployment-lifecycle';
+import { getDeploymentStatus } from '../utils/deployment-status';
+import { selectPrimaryActiveRouteTarget } from '../utils/model-routes';
 
 interface ActionItem {
   label: string;
@@ -167,6 +164,12 @@ const ActionList: ActionItem[] = [
     icon: icons.CopyOutlined
   },
   {
+    key: 'saveRecipe',
+    label: 'models.recipe.manage.saveFromDeployment',
+    // The icon of the recipes it joins, on the Model Catalog page.
+    icon: <IconFont type="icon-receipt_outlined" />
+  },
+  {
     key: 'export',
     label: 'models.button.exportYaml',
     icon: icons.DownloadOutlined
@@ -191,6 +194,8 @@ interface ModelsColumnsHookProps {
   // Per-role scaling from the replica cell. Separate from the column's
   // `editable` hook, which is a single number and cannot express a shape.
   onUpdateRoles: (record: ListItem, roles: RoleSpec[]) => Promise<void>;
+  // Whether a deployment can be saved as a deployment recipe: an admin's.
+  canSaveRecipe?: boolean;
 }
 
 const useModelsColumns = ({
@@ -198,7 +203,8 @@ const useModelsColumns = ({
   clusterList,
   sortOrder,
   targetList,
-  onUpdateRoles
+  onUpdateRoles,
+  canSaveRecipe
 }: ModelsColumnsHookProps & { targetList: any[] }): TableColumnProps[] => {
   const intl = useIntl();
   const systemConfig = useAtomValue(systemConfigAtom);
@@ -216,11 +222,7 @@ const useModelsColumns = ({
         // playground at", and the playground is opened by route name.
         return (
           isModelServable(record) &&
-          targetList?.find(
-            (target) =>
-              target.model_id === record.id &&
-              target.state === TargetStatusValueMap.Active
-          )
+          Boolean(selectPrimaryActiveRouteTarget(targetList, record))
         );
       }
 
@@ -245,6 +247,19 @@ const useModelsColumns = ({
       if (action.key === 'metrics') {
         return systemConfig?.showMonitoring;
       }
+      if (action.key === 'saveRecipe') {
+        return (
+          !!canSaveRecipe &&
+          record.backend !== backendOptionsMap.custom &&
+          record.disaggregation?.mode !== 'custom' &&
+          record.source !== modelSourceMap.ollama_library_value &&
+          !record.roles?.some(
+            (role: RoleSpec) =>
+              role.name === 'encoder' ||
+              (role.name !== 'router' && role.backend != null)
+          )
+        );
+      }
 
       return true;
     });
@@ -256,46 +271,6 @@ const useModelsColumns = ({
         ? { ...action, label: 'models.scaling.resume' }
         : action
     );
-  });
-
-  // The replica cell's status, straight off `Model.state` — the UI never
-  // recomputes that judgement, because a second implementation of it would
-  // drift from the backend's.
-  //
-  // Two reads around it, neither of them a judgement:
-  //  - `state` is NULL between a model's creation and the first reconcile
-  //    pass over it. `isModelServable` handles that window by reading the
-  //    counter; the same fallback here keeps the cell from going blank.
-  //  - Pause and a scheduled zero target have distinct operational labels.
-  //    A manual zero target without a pause marker remains stopped.
-  const replicaStatus = useMemoizedFn((record: ListItem, ready: number) => {
-    if (isSchedulePaused(record) || isWaitingForSchedule(record)) {
-      const text = intl.formatMessage({
-        id: isSchedulePaused(record)
-          ? 'models.scaling.paused'
-          : 'models.scaling.waiting'
-      });
-      return { status: StatusMaps.inactive, text, message: text };
-    }
-    if (!record.replicas && !ready) {
-      return {
-        status: StatusMaps.inactive,
-        text: intl.formatMessage({
-          id: MyModelsStatusLabelMap[MyModelsStatusValueMap.Stopped]
-        }),
-        message: ''
-      };
-    }
-    const state =
-      record.state ||
-      (ready > 0 ? ModelStateValueMap.Running : ModelStateValueMap.Pending);
-    return {
-      status: ModelStateMap[state] || StatusMaps.inactive,
-      text: ModelStateLabelMap[state]
-        ? intl.formatMessage({ id: ModelStateLabelMap[state] })
-        : state,
-      message: record.state_message || ''
-    };
   });
 
   return useMemo(() => {
@@ -417,14 +392,13 @@ const useModelsColumns = ({
         },
         render: (text: number, record: ListItem) => {
           if (record.deleted_at) {
+            const deletingStatus = getDeploymentStatus(record, intl);
             return (
               <Flex align="center" className={styles.hideInlineEditor}>
                 <StatusDot
                   statusValue={{
-                    status: StatusMaps.transitioning,
-                    text: intl.formatMessage({
-                      id: 'models.table.delete.pending'
-                    })
+                    status: deletingStatus.status,
+                    text: deletingStatus.text
                   }}
                   style={REPLICA_LINE}
                 />
@@ -446,14 +420,14 @@ const useModelsColumns = ({
             isPD
           );
 
-          // The colour still comes from `replicaStatus` — i.e. from
+          // The colour still comes from `getDeploymentStatus` — i.e. from
           // `Model.state` and `state_message`, not from the numbers. Only the
           // WORD is gone. Driving it off the counts instead (which is what
           // this cell did before PD) would have collapsed «starting» and
           // «failed» into one orange, and dropped the message entirely; a
           // status nobody can read the reason of is the silent-failure mode
           // this feature exists to beat.
-          const dotStatus = replicaStatus(record, ready);
+          const dotStatus = getDeploymentStatus(record, intl, { ready });
           const statusLine = (
             <StatusDot
               statusValue={{
@@ -566,12 +540,12 @@ const useModelsColumns = ({
     ];
   }, [
     sortOrder,
+    canSaveRecipe,
     clusterList,
     intl,
     handleSelect,
     onUpdateRoles,
     setModelActionList,
-    replicaStatus,
     pluginCols,
     styles.modelDetailLink,
     styles.hideInlineEditor

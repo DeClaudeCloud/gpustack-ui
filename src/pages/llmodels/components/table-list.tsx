@@ -3,7 +3,6 @@ import { PageAction } from '@/config';
 import { PaginationKey, TABLE_SORT_DIRECTIONS } from '@/config/settings';
 import { PageActionType } from '@/config/types';
 import useNoResourceResult from '@/pages/llmodels/hooks/use-no-resource-result';
-import { TargetStatusValueMap } from '@/pages/model-routes/config';
 import useOpenPlayground from '@/pages/model-routes/hooks/use-open-playground';
 import useGranfanaLink from '@/pages/resources/hooks/use-grafana-link';
 import { handleBatchRequest } from '@/utils';
@@ -64,14 +63,18 @@ import LeftFilters from '../instance-view/left-filters';
 import { getDeploymentFormReplicas } from '../utils/deployment-lifecycle';
 import { instanceDeleteMessages } from '../utils/instance-recreation';
 import { getReplicasUpdate } from '../utils/manual-scaling';
+import { selectPrimaryActiveRouteTarget } from '../utils/model-routes';
 import DeployModal from './deployment/deploy-modal';
 import ImportYamlModal from './deployment/import-yaml-modal';
 import useModelRevisions from './deployment/revisions/hooks/use-model-revisions';
 import RevisionHistoryDrawer from './deployment/revisions/revision-history-drawer';
 import UpdateModelModal from './deployment/update-modal';
 import Instances from './instance/instances';
+import useSaveAsRecipe from './recipe-management/use-save-as-recipe';
 import ViewLogsModal from './view-logs-modal';
 interface ModelsProps {
+  // Whether deployments can be saved as deployment recipes: an admin's.
+  canSaveRecipe?: boolean;
   handleSearch: (params?: any) => void;
   handleNameChange: (e: any) => void;
   handleShowSizeChange?: (page: number, size: number) => void;
@@ -124,6 +127,7 @@ const getFormattedData = (record: any, extraData = {}) => ({
 });
 
 const Models: React.FC<ModelsProps> = ({
+  canSaveRecipe,
   handleNameChange,
   handleSearch,
   handlePageChange,
@@ -525,6 +529,8 @@ const Models: React.FC<ModelsProps> = ({
     saveScrollHeight();
   };
 
+  const saveAsRecipe = useSaveAsRecipe();
+
   const handleSelect = useMemoizedFn(async (val: any, row: ListItem) => {
     if (row.deleted_at) return;
     try {
@@ -537,6 +543,9 @@ const Models: React.FC<ModelsProps> = ({
       }
       if (val === 'copy') {
         await handleEdit(row, PageAction.COPY);
+      }
+      if (val === 'saveRecipe') {
+        await saveAsRecipe.open(row);
       }
       if (val === 'delete') {
         handleDelete(row);
@@ -571,15 +580,13 @@ const Models: React.FC<ModelsProps> = ({
         runBenchmarkOnModel(row);
       }
       if (val === 'chat') {
-        const targetRoute = targetList.find(
-          (target) =>
-            target.model_id === row.id &&
-            target.state === TargetStatusValueMap.Active
-        );
+        const targetRoute = selectPrimaryActiveRouteTarget(targetList, row);
+        const routeName = targetRoute?.route_name?.trim();
+        if (!routeName) return;
 
         handleOpenPlayGround({
           categories: row.categories || [],
-          name: targetRoute?.route_name || '',
+          name: routeName,
           owner_principal_id: row.owner_principal_id
         });
       }
@@ -728,9 +735,17 @@ const Models: React.FC<ModelsProps> = ({
       clusterList,
       sortOrder,
       targetList: targetList,
-      onUpdateRoles: handleUpdateRoles
+      onUpdateRoles: handleUpdateRoles,
+      canSaveRecipe
     };
-  }, [handleSelect, clusterList, sortOrder, targetList, handleUpdateRoles]);
+  }, [
+    handleSelect,
+    clusterList,
+    sortOrder,
+    targetList,
+    handleUpdateRoles,
+    canSaveRecipe
+  ]);
 
   const columns = useModelsColumns(options);
 
@@ -927,15 +942,18 @@ const Models: React.FC<ModelsProps> = ({
         onOk={handleImportOk}
       ></ImportYamlModal>
       <ViewLogsModal
+        pausesModelWatch
         status={openViewLogsModalStatus.currentData.status}
         url={openViewLogsModalStatus.currentData.url}
         tail={openViewLogsModalStatus.currentData.tail}
         id={openViewLogsModalStatus.currentData.id}
+        name={openViewLogsModalStatus.currentData.name}
         modelId={openViewLogsModalStatus.currentData.modelId}
         open={openViewLogsModalStatus.open}
         onCancel={handleLogModalCancel}
       ></ViewLogsModal>
       <DeleteModal ref={modalRef}></DeleteModal>
+      {saveAsRecipe.drawer}
     </div>
   );
 };

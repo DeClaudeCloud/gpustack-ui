@@ -4,6 +4,7 @@ import { PaginationKey, TABLE_SORT_DIRECTIONS } from '@/config/settings';
 import type { PageActionType } from '@/config/types';
 import useTableFetch from '@/hooks/use-table-fetch';
 import { getGPUStackPlugin } from '@/plugins';
+import { refreshGpuServiceClusterAccess } from '@/utils/access-probes';
 import {
   DeleteModal,
   FilterBar,
@@ -74,6 +75,9 @@ const Clusters: React.FC = () => {
     key: PaginationKey.Clusters,
     fetchAPI: queryClusterList,
     deleteAPI: deleteCluster,
+    afterDelete: () => {
+      refreshGpuServiceClusterAccess();
+    },
     watch: true,
     API: CLUSTERS_API,
     contentForDelete: 'menu.resources.clusters',
@@ -174,6 +178,7 @@ const Clusters: React.FC = () => {
         data: params,
         id: openAddModal.currentData!.id
       });
+      refreshGpuServiceClusterAccess();
     }
     fetchData();
     setOpenAddModal({
@@ -410,6 +415,27 @@ const Clusters: React.FC = () => {
     );
   };
 
+  const hasOverlayOpen =
+    openAddModal.open ||
+    addPoolStatus.open ||
+    clusterModalStatus.open ||
+    !!topologyCluster;
+
+  const silentRefresh = useMemoizedFn(() => {
+    void fetchData(undefined, true);
+  });
+
+  // Worker heartbeats do not emit Cluster watch events, so periodically
+  // refresh the visible page silently to keep live load snapshots fresh.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden && !hasOverlayOpen) {
+        silentRefresh();
+      }
+    }, 60000);
+    return () => clearInterval(timer);
+  }, [hasOverlayOpen, silentRefresh]);
+
   const columns = useClusterColumns(handleSelect);
 
   return (
@@ -443,6 +469,7 @@ const Clusters: React.FC = () => {
           <SealTable
             tableName={PaginationKey.Clusters}
             rowKey="id"
+            scroll={{ x: true }}
             emptyMinHeight="calc(100vh - 300px)"
             loadChildren={getWorkerPoolList}
             sortDirections={TABLE_SORT_DIRECTIONS}

@@ -41,7 +41,6 @@ import {
   ClusterOption,
   DeployFormKey,
   FormData,
-  LoraListItem,
   PDMode,
   RoleFormItem,
   RuntimeChoice,
@@ -67,10 +66,14 @@ import {
 import AdvanceConfig from './advance-config';
 import type { BackendSwitchBaseline } from './backend-switch-confirm';
 import BasicForm from './basic';
+import { normalizeLoraAdapter } from './lora-form-values';
 import PDDeploymentPreview, {
   type PDPlanReview
 } from './pd-deployment-preview';
-import PDDisaggregation, { PDEffects } from './pd-disaggregation';
+import PDDisaggregation, {
+  PDEffects,
+  type PDToggle
+} from './pd-disaggregation';
 import Performance from './performance';
 import Roles from './roles';
 import { rolesFormToPayload, syncConductorRole } from './roles/transform';
@@ -128,6 +131,7 @@ interface DataFormProps {
   onSourceChange?: (value: string) => void;
   onOk: (values: FormData) => void;
   onBackendChange?: (value: string) => void;
+  onRecipeApply?: () => void;
   getBackendSwitchBaseline?: () => BackendSwitchBaseline;
   onClusterChange?: (value: number) => void;
   onFinishFailed?: (errorInfo: any) => void;
@@ -169,7 +173,7 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
   const { getScrollElementScrollableHeight } = useWrapperContext();
   const { backendOptions, flatBackendOptions, getBackendOptions } =
     useQueryBackends();
-  const { getGPUOptionList, gpuOptions, workerLabelOptions } =
+  const { getGPUOptionList, gpuOptions, workerLabelOptions, gpuLabelOptions } =
     useGenerateGPUOptions();
   const [form] = Form.useForm();
   const { imageModePicked, setImageModePicked, applyRuntimeChoice } =
@@ -291,6 +295,22 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
     return env;
   };
 
+  // The PD switch's action, registered by the switch while it is mounted.
+  const pdToggleRef = React.useRef<PDToggle | null>(null);
+  // Whether the switch was there to act; it is not before it first renders.
+  const recipeEdited = React.useRef(false);
+  const setPDEnabled = async (
+    next: boolean,
+    isCurrent?: () => boolean,
+    install?: () => void
+  ) => {
+    if (!pdToggleRef.current) {
+      return false;
+    }
+    await pdToggleRef.current(next, isCurrent, install);
+    return true;
+  };
+
   const clearIncompatibleRoleCaches = (mode?: PDMode) => {
     const clusterId = form.getFieldValue('cluster_id');
     const roles = form.getFieldValue('roles') || [];
@@ -315,6 +335,7 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
     const schedulingCleared =
       !!next.clearModelScheduling &&
       (!!gpuSelection?.gpu_ids?.length ||
+        !_.isEmpty(gpuSelection?.label_selector) ||
         !!form.getFieldValue('gpu_type_selector')?.type ||
         !_.isEmpty(form.getFieldValue('worker_selector')));
     setPDEffects((previous) => ({
@@ -488,7 +509,8 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
 
   // voxbox is not support multi gpu
   const updateGPUSelector = (backend: string) => {
-    const gpuids = form.getFieldValue(['gpu_selector', 'gpu_ids']) || [];
+    const currentSelector = form.getFieldValue('gpu_selector');
+    const gpuids = currentSelector?.gpu_ids || [];
 
     if (backend === backendOptionsMap.voxBox && gpuids.length > 0) {
       return {
@@ -498,8 +520,16 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
         }
       };
     }
+    if (gpuids.length > 0) {
+      return {
+        gpu_selector: {
+          gpu_ids: gpuids,
+          gpus_per_replica: currentSelector?.gpus_per_replica ?? null
+        }
+      };
+    }
     return {
-      gpu_selector: { gpu_ids: gpuids }
+      gpu_selector: currentSelector ?? null
     };
   };
 
@@ -536,7 +566,11 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
     return {};
   };
 
-  const handleBackendChange = async (val: string, option?: BackendOption) => {
+  const handleBackendChange = async (
+    val: string,
+    option?: BackendOption,
+    isCurrent?: () => boolean
+  ) => {
     const session = ++backendChangeSessionRef.current;
     setImageModePicked(false);
     // A new engine replaces engine-specific settings, including the deferred
@@ -591,7 +625,10 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
     await new Promise((resolve) => {
       setTimeout(resolve, 100);
     });
-    if (backendChangeSessionRef.current !== session) {
+    if (
+      backendChangeSessionRef.current !== session ||
+      (isCurrent && !isCurrent())
+    ) {
       return;
     }
     if (clearPD && nextDefaults.roles?.length) {
@@ -617,7 +654,27 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
       ...updateGPUSelector(val)
     });
 
-    onBackendChange?.(val);
+    // A recipe applies its complete configuration after switching engines.
+    // Only an independent backend selection should request new defaults.
+    if (!isCurrent) onBackendChange?.(val);
+  };
+
+  const initialPDEnabled = Boolean(
+    initialValues?.roles?.length || initialValues?.disaggregation?.mode
+  );
+  const editingPD =
+    action === PageAction.EDIT &&
+    (!realAction || realAction === PageAction.EDIT) &&
+    initialPDEnabled;
+  const savedRoles = editingPD ? initialValues?.roles : undefined;
+
+  // PD hides the model controls. Recover inherited defaults without sending
+  // the unmounted algorithm selector's empty string to the API.
+  const pdModelSpeculation = () => {
+    const config = form.getFieldValue('speculative_config');
+    return config?.enabled === false && config.algorithm === ''
+      ? { enabled: false }
+      : config;
   };
 
   // generate the data is available for the backend including the gpu_ids
@@ -626,14 +683,6 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
     // Catalog metadata is stored without a visible Form.Item.
     data.meta = form.getFieldValue('meta');
     data.categories = data.categories ? [data.categories] : [];
-    if (data.lora_list && data.lora_list.length > 0) {
-      data.lora_list = data.lora_list.map((item: LoraListItem) => ({
-        ...item,
-        huggingface_filename: data.huggingface_filename || '',
-        model_scope_file_path: data.model_scope_file_path || '',
-        local_path: data.local_path || ''
-      }));
-    }
     const gpuSelector = generateGPUIds(data);
     const allValues = {
       // `pdMode` joins the UI-only pair: it says which Segmented state is
@@ -676,24 +725,24 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
       // The role transform also needs the full PD intent. Only the transport
       // is registered, so using `data.disaggregation` drops KV Events and
       // makes the transform discard the Conductor as if the switch were off.
-      const roles = rolesFormToPayload(form.getFieldValue('roles'), {
-        ...data,
-        backend_parameters: [],
-        worker_selector: {},
-        disaggregation: allValues.disaggregation
-      });
+      allValues.speculative_config = pdModelSpeculation();
+      const roles = rolesFormToPayload(
+        form.getFieldValue('roles'),
+        {
+          ...data,
+          speculative_config: allValues.speculative_config,
+          backend_parameters: [],
+          worker_selector: {},
+          disaggregation: allValues.disaggregation
+        },
+        savedRoles
+      );
       // Model-level performance fields are unmounted under PD. Read them
       // from the store so pre-existing defaults and explicit clears survive.
       allValues.extended_kv_cache = form.getFieldValue('extended_kv_cache');
-      allValues.speculative_config = form.getFieldValue('speculative_config');
       const encoder = roles?.find((role) => role.name === RoleValueMap.Encoder);
-      if (encoder) {
-        if (allValues.speculative_config?.enabled) {
-          encoder.speculative_config = { enabled: false };
-        }
-        if (allValues.extended_kv_cache?.enabled) {
-          encoder.extended_kv_cache = { enabled: false };
-        }
+      if (encoder && allValues.extended_kv_cache?.enabled) {
+        encoder.extended_kv_cache = { enabled: false };
       }
       allValues.roles = roles;
       // Unmounted fields are absent from onFinish. Explicit empty values
@@ -704,6 +753,15 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
     } else {
       allValues.roles = null;
       allValues.disaggregation = null;
+      // Saved adapters can be in the store before their Form.Item registers.
+      const adapters: FormData['lora_list'] | undefined =
+        form.getFieldValue('lora_list');
+      if (adapters) {
+        const basePath = form.getFieldValue('local_path');
+        allValues.lora_list = adapters.map((entry) =>
+          normalizeLoraAdapter(entry, basePath)
+        );
+      }
     }
     allValues.scaling_schedule = getScalingSchedulePayload(
       allValues.scaling_schedule,
@@ -718,9 +776,6 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
     deployment,
     ...(props.modelId === undefined ? {} : { model_id: props.modelId })
   });
-  const initialPDEnabled = Boolean(
-    initialValues?.roles?.length || initialValues?.disaggregation?.mode
-  );
   const initialPDDraft = useMemo<PDDeploymentDraft | undefined>(() => {
     if (!initialValues || !initialPDEnabled) return undefined;
     const merged = {
@@ -737,7 +792,8 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
         backend_parameters: [],
         worker_selector: {},
         disaggregation: initialValues.disaggregation
-      }
+      },
+      savedRoles
     );
     return asPDDraft({
       ...merged,
@@ -745,7 +801,13 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
       worker_selector: {},
       roles
     } as FormData);
-  }, [initialValues, initialPDEnabled, props.source, props.modelId]);
+  }, [
+    initialValues,
+    initialPDEnabled,
+    props.source,
+    props.modelId,
+    savedRoles
+  ]);
   const buildPDDraft = () => asPDDraft(buildPayload(form.getFieldsValue()));
   const handleOk = async (formdata: FormData) => {
     if (pdSaveInFlight.current) return;
@@ -878,8 +940,8 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
   };
 
   // Track role settings that require a fresh evaluation as soon as they
-  // change. The environment mode determines whether deployment variables
-  // participate in compatibility checks for this role.
+  // change. Switching algorithms can change P/D compatibility even when
+  // the draft depth and role placement stay the same.
   const rolesEvaluationSignature = (roles?: any[] | null) =>
     JSON.stringify(
       (roles || []).map((role: any) => [
@@ -888,7 +950,10 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
         role?.gpu_selector,
         role?.gpu_type_selector,
         role?.resources,
-        role?.env_mode
+        role?.env_mode,
+        role?.speculative_config?.enabled
+          ? (role.speculative_config.algorithm ?? null)
+          : null
       ])
     );
 
@@ -914,6 +979,7 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
       ? {
           ...values,
           roles,
+          speculative_config: pdModelSpeculation(),
           disaggregation: form.getFieldValue('disaggregation')
         }
       : values;
@@ -932,6 +998,10 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
     return result[0] || '';
   };
 
+  const isGPULabelSelectorField = (field: string) =>
+    field === 'gpu_selector.label_selector' ||
+    field.startsWith('gpu_selector.label_selector.');
+
   /**
    * auto check compatibility or notify recreate when certain fields change
    * @param changedValues
@@ -946,6 +1016,7 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
 
     if (
       DO_NOT_TRIGGER_CHECK_COMPATIBILITY.includes(fieldName) ||
+      isGPULabelSelectorField(fieldName) ||
       (action === PageAction.EDIT &&
         (DO_NOT_NOTIFY_RECREATE.includes(fieldName) ||
           isRoleNonRecreateOnlyChange(changedValues)))
@@ -959,13 +1030,15 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
       const roleChange = Array.isArray(changedValues.roles)
         ? changedValues.roles.find(Boolean)
         : undefined;
-      // A cache input reports its completed write separately, even when the
-      // role's scheduling signature still reflects an earlier PD mode.
+      // Cache and speculative inputs that report completed writes separately
+      // must not fire while typing or while the signature lags a prior write.
       if (roleChange && Object.keys(roleChange).length === 1) {
         const roleField = getFieldPaths(roleChange);
         if (
-          roleField.startsWith('extended_kv_cache.') &&
-          DO_NOT_TRIGGER_CHECK_COMPATIBILITY.includes(roleField)
+          isGPULabelSelectorField(roleField) ||
+          ((roleField.startsWith('extended_kv_cache.') ||
+            roleField.startsWith('speculative_config.')) &&
+            DO_NOT_TRIGGER_CHECK_COMPATIBILITY.includes(roleField))
         ) {
           return;
         }
@@ -975,6 +1048,10 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
         return;
       }
       rolesSignatureRef.current = signature;
+    } else if (action !== PageAction.EDIT) {
+      rolesSignatureRef.current = rolesEvaluationSignature(
+        form.getFieldValue('roles')
+      );
     }
     onValuesChange?.(changedValues, withRoles(allValues));
   };
@@ -1105,6 +1182,7 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
       applyRuntimeChoice: (runtime: RuntimeChoice) => {
         applyRuntimeChoice(runtime);
       },
+      setPDEnabled,
       setFieldValue: (name: string | (string | number)[], value: any) => {
         form.setFieldValue(name, value);
       },
@@ -1153,12 +1231,16 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
         backendOptions: backendOptions,
         flatBackendOptions: flatBackendOptions,
         workerLabelOptions: workerLabelOptions,
+        gpuLabelOptions: gpuLabelOptions,
         initialValues: initialValues,
         modelContextData: modelContextData,
         submitAttempted: submitAttempted,
         clearCacheFormValues: clearCacheFormValues,
         imageModePicked: imageModePicked,
         setImageModePicked: setImageModePicked,
+        setPDEnabled,
+        recipeEdited,
+        onRecipeApply: props.onRecipeApply,
         /**
          * The WRAPPED handler, not the raw prop.
          *
@@ -1198,7 +1280,26 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
           onFinish={handleOk}
           preserve={false}
           clearOnDestroy={true}
-          onValuesChange={handleOnValuesChange}
+          onValuesChange={(changed, all) => {
+            if (
+              Object.keys(changed).some(
+                (field) =>
+                  ![
+                    'name',
+                    'description',
+                    'enable_model_route',
+                    'source',
+                    'huggingface_repo_id',
+                    'model_scope_model_id',
+                    'local_path',
+                    'organization_id',
+                    'cluster_id'
+                  ].includes(field)
+              )
+            )
+              recipeEdited.current = true;
+            handleOnValuesChange(changed, all);
+          }}
           onFinishFailed={handleOnFinishFailed}
           scrollToFirstError={true}
           initialValues={{
@@ -1297,6 +1398,7 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
                         <>
                           <PDDisaggregation
                             variant="toggle"
+                            toggleRef={pdToggleRef}
                             onEffectsChange={handlePDEffectsChange}
                           ></PDDisaggregation>
                           {pdEffects.enabled && (
@@ -1348,12 +1450,7 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
                                   <PDDeploymentPreview
                                     buildDraft={buildPDDraft}
                                     initialDraft={initialPDDraft}
-                                    deferInitialPreview={
-                                      action === PageAction.EDIT &&
-                                      (!realAction ||
-                                        realAction === PageAction.EDIT) &&
-                                      initialPDEnabled
-                                    }
+                                    deferInitialPreview={editingPD}
                                     onEvaluationChange={
                                       props.onPDEvaluationChange
                                     }

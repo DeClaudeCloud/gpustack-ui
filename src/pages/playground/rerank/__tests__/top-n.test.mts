@@ -29,6 +29,8 @@ mock.module('@umijs/max', {
       locale: 'en-US',
       formatMessage: ({ id }: { id: string }) => id
     }),
+    useLocation: () => ({ pathname: '/playground/rerank' }),
+    useModel: () => ({ initialState: { currentUser: { id: 1 } } }),
     useSearchParams: () => [new URLSearchParams('')],
     request: async (url: string, options: any) => {
       requests.push({ url, method: options.method, data: options.data });
@@ -73,6 +75,11 @@ mock.module('@gpustack/core-ui', {
     },
     InputNumber: () => null,
     AlertInfo: () => null,
+    DropdownActions: childrenOnly,
+    ImageURLInput: forwardRef(() => null),
+    SmallCloseButton: () => null,
+    ThumbImage: () => null,
+    UploadImage: () => null,
     useOverlayScroller: () => ({
       initialize: noop,
       updateScrollerPosition: noop
@@ -127,6 +134,18 @@ for (const stylesheet of [
     defaultExport: {}
   });
 }
+mock.module(
+  new URL('../components/rerank-query-input.module.less', import.meta.url).href,
+  {
+    defaultExport: {}
+  }
+);
+mock.module(
+  new URL('../../hooks/use-assistant-context.ts', import.meta.url).href,
+  {
+    defaultExport: () => undefined
+  }
+);
 
 const modelList = [
   { value: 'qa-qwen3-reranker-06b', label: 'Qwen3', meta: {} }
@@ -140,17 +159,27 @@ function mountDom() {
     'window',
     'document',
     'navigator',
+    'ResizeObserver',
     'IS_REACT_ACT_ENVIRONMENT',
     ...Object.getOwnPropertyNames(dom.window).filter(
       (key) => !(key in globalThis)
     )
   ];
+  class ResizeObserverStub {
+    observe = noop;
+    unobserve = noop;
+    disconnect = noop;
+  }
   for (const key of globals) {
     Object.defineProperty(globalThis, key, {
       configurable: true,
       writable: true,
       value:
-        key === 'IS_REACT_ACT_ENVIRONMENT' ? true : (dom.window as any)[key]
+        key === 'IS_REACT_ACT_ENVIRONMENT'
+          ? true
+          : key === 'ResizeObserver'
+            ? ResizeObserverStub
+            : (dom.window as any)[key]
     });
   }
   dom.window.matchMedia = () =>
@@ -210,7 +239,7 @@ test('rerank defaults top_n to 3, omits top_n when cleared in request and View C
     );
 
     const submitButton = container.querySelector<HTMLButtonElement>(
-      'button.ant-input-search-btn'
+      'button.ant-btn-primary'
     )!;
     assert.ok(submitButton);
 

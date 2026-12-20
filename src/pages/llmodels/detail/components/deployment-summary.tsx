@@ -1,42 +1,23 @@
 import type { StatusType } from '@/config/types';
-import {
-  CardWrapper,
-  icons,
-  StatusDot,
-  StatusTag,
-  ThemeTag
-} from '@gpustack/core-ui';
+import { CardWrapper, StatusDot } from '@gpustack/core-ui';
 import { useIntl } from '@umijs/max';
 import { Button, Col, Descriptions, Flex, Row } from 'antd';
 import dayjs from 'dayjs';
-import {
-  TargetStatus,
-  TargetStatusValueMap
-} from '../../../model-routes/config';
 import { isRoleDraining, isRoleWaiting } from '../../components/pd/role-status';
-import {
-  isRestartInFlight,
-  modelReplicaCounts,
-  ModelStateLabelMap,
-  ModelStateMap,
-  ModelStateValueMap,
-  MyModelsStatusLabelMap,
-  MyModelsStatusValueMap
-} from '../../config';
+import { isRestartInFlight, modelReplicaCounts } from '../../config';
 import type { ListItem } from '../../config/types';
-import {
-  isSchedulePaused,
-  isWaitingForSchedule
-} from '../../utils/deployment-lifecycle';
+import type { DeploymentStatus } from '../../utils/deployment-status';
 import type { ModelResourceMetrics } from '../config/types';
 import type { DeploymentMetadata } from '../services/deployment-metadata';
 import type { HeaderMetadata } from '../services/header-metadata';
 import type { ResourceSnapshot } from '../services/scoped-resource';
 import { monitoringRoleName } from '../utils/monitoring-roles';
 import DeploymentCacheSummary from './deployment-cache-summary';
+import { AccessPolicyField, ModelRouteField } from './route-summary-fields';
 
 interface DeploymentSummaryProps {
   model: ListItem;
+  deploymentStatus: DeploymentStatus;
   headerMetadata: ResourceSnapshot<HeaderMetadata>;
   deploymentMetadata: DeploymentMetadata | null;
   resources: ModelResourceMetrics | null;
@@ -50,6 +31,7 @@ const statusDotStyles = {
 
 export default function DeploymentSummary({
   model,
+  deploymentStatus,
   headerMetadata,
   deploymentMetadata,
   resources,
@@ -59,39 +41,22 @@ export default function DeploymentSummary({
   const t = (key: string) =>
     intl.formatMessage({ id: `modelMonitoring.${key}` });
   const replicas = modelReplicaCounts(model);
-  const paused = isSchedulePaused(model);
-  const waitingForSchedule = isWaitingForSchedule(model);
-  const stopped = !model.replicas && replicas.ready === 0;
-  const state =
-    model.state ||
-    (replicas.ready > 0
-      ? ModelStateValueMap.Running
-      : ModelStateValueMap.Pending);
-  const inactive = paused || waitingForSchedule || stopped;
-  const replicaStatus: StatusType = inactive
-    ? 'inactive'
-    : ModelStateMap[state] || 'inactive';
-  const replicaLabel = paused
-    ? 'models.scaling.paused'
-    : waitingForSchedule
-      ? 'models.scaling.waiting'
-      : stopped
-        ? MyModelsStatusLabelMap[MyModelsStatusValueMap.Stopped]
-        : ModelStateLabelMap[state];
   const restarting = isRestartInFlight(model.restarting_since);
   const readyInstances = model.roles?.length ? (
     <Flex gap="small" justify="flex-end" wrap>
       {model.roles.map((role) => {
         const counts = model.role_status?.[role.name];
         let status: StatusType = 'inactive';
-        if (!inactive && counts) {
+        if (deploymentStatus.deleting) {
+          status = 'transitioning';
+        } else if (!deploymentStatus.inactive && counts) {
           const item = { ...counts, name: role.name };
           status = isRoleWaiting(item)
             ? restarting
               ? 'transitioning'
-              : replicaStatus === 'success'
+              : deploymentStatus.status === 'success'
                 ? 'warning'
-                : replicaStatus
+                : deploymentStatus.status
             : isRoleDraining(item)
               ? 'warning'
               : 'success';
@@ -109,22 +74,17 @@ export default function DeploymentSummary({
       })}
     </Flex>
   ) : (
-    <StatusTag
+    <StatusDot
       statusValue={{
-        status: replicaStatus,
-        text: [
-          `${replicas.ready} / ${replicas.total}`,
-          replicaLabel && intl.formatMessage({ id: replicaLabel })
-        ]
-          .filter(Boolean)
-          .join(' · ')
+        status: deploymentStatus.status,
+        text: `${replicas.ready} / ${replicas.total}`
       }}
+      styles={statusDotStyles}
     />
   );
-  const routeName = headerMetadata.data?.target?.route_name;
-  const routeStatus = routeName
-    ? TargetStatusValueMap.Active
-    : TargetStatusValueMap.Unavailable;
+  const routes =
+    headerMetadata.data?.routes ??
+    (headerMetadata.data?.target ? [headerMetadata.data.target] : []);
   const groups = [
     [
       {
@@ -137,46 +97,18 @@ export default function DeploymentSummary({
       {
         key: 'route',
         label: t('modelRoute'),
-        children:
-          routeName || (headerMetadata.key && !headerMetadata.loading) ? (
-            <StatusDot
-              statusValue={{
-                status: TargetStatus[routeStatus],
-                text: routeName || t('metadataUnavailable')
-              }}
-              styles={statusDotStyles}
-            />
-          ) : (
-            '—'
-          )
+        children: (
+          <ModelRouteField
+            routes={routes}
+            loaded={Boolean(headerMetadata.key)}
+            loading={headerMetadata.loading}
+          />
+        )
       },
       {
         key: 'access',
         label: t('access'),
-        children: model.access_policy ? (
-          <ThemeTag
-            icon={<span aria-hidden>{icons.Permission}</span>}
-            styles={{
-              icon: {
-                color: 'var(--ant-color-text-secondary)',
-                flexShrink: 0
-              },
-              content: { minWidth: 0 }
-            }}
-            style={{
-              gap: 'var(--ant-margin-xxs)',
-              height: 'auto',
-              maxWidth: '100%',
-              whiteSpace: 'normal',
-              overflowWrap: 'anywhere',
-              textAlign: 'end'
-            }}
-          >
-            {model.access_policy}
-          </ThemeTag>
-        ) : (
-          '—'
-        )
+        children: <AccessPolicyField routes={routes} />
       }
     ],
     [

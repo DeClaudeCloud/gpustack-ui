@@ -388,7 +388,15 @@ const baseRoutes = [
         selectedIcon: 'icon-cluster2-filled',
         defaultIcon: 'icon-cluster2-outline',
         component: './cluster-management/clusters',
-        subMenu: ['/resources/clusters/create']
+        subMenu: ['/resources/clusters/create', '/resources/clusters/detail']
+      },
+      {
+        name: 'clusterDetail',
+        path: '/resources/clusters/detail',
+        key: 'clusterDetail',
+        access: 'canSeeOrgAdmin',
+        hideInMenu: true,
+        component: './cluster-management/detail'
       },
       {
         name: 'workers',
@@ -541,6 +549,13 @@ const baseRoutes = [
     icon: 'icon-key',
     defaultIcon: 'icon-key',
     component: './api-keys'
+  },
+  {
+    name: 'assistant',
+    path: '/assistant',
+    key: 'assistant',
+    hideInMenu: true,
+    component: './assistant'
   },
   {
     name: 'profile',

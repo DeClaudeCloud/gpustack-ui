@@ -6,6 +6,8 @@ import {
   clearStorageUserSettings,
   setAtomStorage
 } from '@/atoms/utils';
+import { resetUserDirectory } from '@/pages/gpu-service/hooks/use-user-directory';
+import { resetAccessProbes } from '@/utils/access-probes';
 import { request } from '@umijs/max';
 import qs from 'query-string';
 
@@ -46,6 +48,8 @@ export const logout = async (userInfo?: any) => {
   // Not `clearAtomStorage` — that writes `null`, and the atom is typed
   // `string` because `decryptPassword` is handed it directly.
   setAtomStorage(initialPasswordAtom, '');
+  resetAccessProbes();
+  resetUserDirectory();
 
   if (res?.logout_url) {
     window.location.href = res.logout_url;

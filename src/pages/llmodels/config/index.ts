@@ -243,6 +243,21 @@ export const MyModelsStatusLabelMap = {
   [MyModelsStatusValueMap.Ready]: 'models.mymodels.status.active'
 };
 
+export const SpeculativeAlgorithmMap = {
+  Eagle3: 'eagle3',
+  MTP: 'mtp',
+  Ngram: 'ngram'
+};
+
+// MTP uses the model's own heads and n-gram uses the prompt. Other methods
+// can take an external draft, which vLLM can also use to infer the method.
+export const takesDraftModel = (algorithm?: string) =>
+  !(
+    algorithm === SpeculativeAlgorithmMap.Ngram ||
+    algorithm === SpeculativeAlgorithmMap.MTP ||
+    algorithm?.endsWith('_mtp')
+  );
+
 export const ScheduleValueMap = {
   Auto: 'auto',
   Manual: 'manual',
@@ -345,33 +360,10 @@ export const setbackendParameters = (data: any) => {
   return result;
 };
 
-// extract the key of a backend parameter.
-// supported formats: '--key', '--key=value', '--key value'
-export const getBackendParameterKey = (param: string): string => {
-  const trimmed = String(param).trim();
-  const matched = trimmed.match(/^([^=\s]+)/);
-  return matched ? matched[1] : trimmed;
-};
-
-// merge two backend_parameters lists and dedupe by key.
-// params from `priorityParams` (e.g. defaultSpec) win over `baseParams`.
-export const mergeBackendParameters = (
-  baseParams: string[] = [],
-  priorityParams: string[] = []
-): string[] => {
-  const safeBase = baseParams || [];
-  const safePriority = priorityParams || [];
-
-  const priorityKeys = new Set(
-    safePriority.map((param) => getBackendParameterKey(param))
-  );
-
-  const filteredBase = safeBase.filter(
-    (param) => !priorityKeys.has(getBackendParameterKey(param))
-  );
-
-  return [...filteredBase, ...safePriority];
-};
+export {
+  getBackendParameterKey,
+  mergeBackendParameters
+} from './backend-arguments';
 
 export const modelLabels = [
   { label: 'Image', value: 'image_only' },
@@ -426,8 +418,8 @@ export const DO_NOT_TRIGGER_CHECK_COMPATIBILITY = [
   // `roles` is the one that had a second reason — the user types through those
   // fields, and a round trip per keystroke is what the exclusion prevented.
   // That is handled where it belongs now, by the signature gate in
-  // `forms/index.tsx`, which fires only when a role's SIZE or card selection
-  // moves rather than on every character of its parameters.
+  // `forms/index.tsx`, which tracks scheduling inputs and compatibility
+  // choices without sending a request for every character of a parameter.
 ];
 
 // ignore to compare old and new data when these fields change in updating model
@@ -534,10 +526,13 @@ export enum DeployFormKeyMap {
 // model-catalog.yaml: a mapping with model_sets (and optionally draft_models),
 // each model set carrying at least one spec. Comments only, so it cannot be
 // saved unedited.
-export const catalogSourceTemplate = `# A YAML mapping with model_sets (and optionally draft_models).
+export const catalogSourceTemplate = `# A YAML mapping with model_sets (and optionally draft_models and recipes).
+# It replaces the official catalog, unless it includes the platform's entries:
+# then its model sets, draft models and recipes join the official ones.
 #
 # Example:
 #
+# include_platform_entries: true
 # model_sets:
 #   - name: Qwen3-0.6B
 #     description: Dense causal language model with a 128K context.

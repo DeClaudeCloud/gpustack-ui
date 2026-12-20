@@ -1,5 +1,7 @@
+import { hasGpuServiceClusterAtom } from '@/atoms/clusters';
 import { routeCacheAtom, setRouteCache } from '@/atoms/route-cache';
 import { userAtom } from '@/atoms/user';
+import Assistant from '@/components/assistant';
 import { getCoreUIProviderProps } from '@/components/core-ui-provider-props';
 import DarkMask from '@/components/dark-mask';
 import '@/components/iconfont/iconfont.js';
@@ -37,15 +39,17 @@ import {
   useNavigate,
   type IRoute
 } from '@umijs/max';
-import { App, Button, ConfigProvider, Modal } from 'antd';
+import { App, Button, ConfigProvider, Flex, Modal } from 'antd';
 import { useAtom } from 'jotai';
 import 'overlayscrollbars/overlayscrollbars.css';
-import { Fragment, useEffect, useMemo, useRef } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { matchPath } from 'react-router-dom';
 import { PageContainerInner } from '../pages/_components/page-box';
 import AccessLayout from './access-layout';
 import ErrorBoundary from './error-boundary';
 import Exception from './Exception';
 import { ExtraContent } from './extraRender';
+import { hideEmptyMenuGroups } from './hide-empty-menu-groups';
 import './Layout.css';
 import { LogoIcon, SLogoIcon } from './Logo';
 import SiderMenu from './sider-menu';
@@ -63,6 +67,24 @@ type NewRoute = IRoute & {
 };
 
 const loginPath = DEFAULT_ENTER_PAGE.login;
+
+const GPU_SERVICE_MENU_KEY = 'gpuService';
+const GPU_SERVICE_MENU_PATH = '/gpu-service';
+
+export const filterMenuDataByGpuService = <
+  T extends { key?: string; path?: string }
+>(
+  menuData: T[] | undefined,
+  hasGpuServiceCluster: boolean
+): T[] | undefined => {
+  if (hasGpuServiceCluster || !Array.isArray(menuData)) {
+    return menuData;
+  }
+  return menuData.filter(
+    (item) =>
+      item?.key !== GPU_SERVICE_MENU_KEY && item?.path !== GPU_SERVICE_MENU_PATH
+  );
+};
 
 // Filter out the routes that need to be displayed, where filterFn indicates the levels that should not be shown
 const filterRoutes = (
@@ -119,6 +141,7 @@ export default (props: any) => {
   const { themeData, setUserSettings, userSettings } = useUserSettings();
   const [userInfo] = useAtom(userAtom);
   const [routeCache] = useAtom(routeCacheAtom);
+  const [hasGpuServiceCluster] = useAtom(hasGpuServiceClusterAtom);
   const location = useLocation();
   const navigate = useNavigate();
   const intl = useIntl();
@@ -148,6 +171,18 @@ export default (props: any) => {
   // resolve startup permission before issuing them on a SPA login.
   const currentUser = initialState?.currentUser;
   const username = currentUser?.username;
+  const standaloneAssistant = Boolean(
+    matchPath('/assistant', location.pathname)
+  );
+  const requiresPasswordChange =
+    currentUser?.require_password_change || userInfo?.require_password_change;
+  const showAssistant =
+    !!username &&
+    location.pathname !== loginPath &&
+    !standaloneAssistant &&
+    !requiresPasswordChange;
+  const [assistantActionContainer, setAssistantActionContainer] =
+    useState<HTMLSpanElement | null>(null);
 
   useEffect(() => {
     if (!username || !setInitialState || probedForUserRef.current === username)
@@ -248,6 +283,20 @@ export default (props: any) => {
     [route, location.pathname]
   );
 
+  // For ProLayout's menu only: `matchedRoute` keeps reading the original
+  // `route` so `<Exception>` 403/404 handling stays decoupled from menu
+  // visibility, while page titles keep working because `hideEmptyMenuGroups`
+  // only marks empty groups `hideInMenu` rather than removing nodes from
+  // ProLayout's `breadcrumbMap`. Memoized to avoid re-deriving `menuRoute` on
+  // unrelated layout re-renders while `route` is unchanged.
+  const menuRoute = useMemo(() => {
+    if (!route?.children) {
+      return route;
+    }
+    const children = hideEmptyMenuGroups(route.children);
+    return { ...route, children, routes: children };
+  }, [route]);
+
   const collapsed = useMemo(() => {
     return userSettings.collapsed || false;
   }, [userSettings.collapsed]);
@@ -257,7 +306,11 @@ export default (props: any) => {
   };
 
   const menuContentRender = (menuProps: any, defaultDom: React.ReactNode) => {
-    return <SiderMenu {...menuProps}></SiderMenu>;
+    const menuData = filterMenuDataByGpuService(
+      menuProps?.menuData,
+      hasGpuServiceCluster
+    );
+    return <SiderMenu {...menuProps} menuData={menuData}></SiderMenu>;
   };
 
   const onPageChange = async (route: any) => {
@@ -281,7 +334,7 @@ export default (props: any) => {
     dropRouteCache(pathname);
 
     // if user is not change password, redirect to change password page
-    if (location.pathname !== loginPath && userInfo?.require_password_change) {
+    if (location.pathname !== loginPath && requiresPasswordChange) {
       history.push(loginPath);
       return;
     }
@@ -394,7 +447,7 @@ export default (props: any) => {
               fixedHeader={false}
               headerRender={false}
               breadcrumbRender={false}
-              route={route}
+              route={menuRoute}
               location={location}
               title={userConfig.title}
               navTheme={userSettings.theme}
@@ -436,29 +489,45 @@ export default (props: any) => {
               {...runtimeConfig}
               ErrorBoundary={ErrorBoundary}
             >
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  height: '100vh',
-                  overflow: 'hidden'
-                }}
-              >
+              <Flex vertical style={{ height: '100vh', overflow: 'hidden' }}>
                 <PluginExtraFields name="GlobalBanner" />
-                <Exception
-                  route={matchedRoute}
-                  notFound={runtimeConfig?.notFound}
-                  noFound={runtimeConfig?.noFound}
-                  unAccessible={runtimeConfig?.unAccessible}
-                  noAccessible={runtimeConfig?.noAccessible}
-                >
-                  <PageContainerInner>
-                    <div>
-                      <Outlet />
-                    </div>
-                  </PageContainerInner>
-                </Exception>
-              </div>
+                <Flex style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+                  <Flex
+                    vertical
+                    style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}
+                  >
+                    <Exception
+                      route={matchedRoute}
+                      notFound={runtimeConfig?.notFound}
+                      noFound={runtimeConfig?.noFound}
+                      unAccessible={runtimeConfig?.unAccessible}
+                      noAccessible={runtimeConfig?.noAccessible}
+                    >
+                      <PageContainerInner
+                        assistantActionRef={
+                          showAssistant
+                            ? setAssistantActionContainer
+                            : undefined
+                        }
+                      >
+                        <div
+                          style={
+                            standaloneAssistant ? { height: '100%' } : undefined
+                          }
+                        >
+                          {(!standaloneAssistant ||
+                            (username && !requiresPasswordChange)) && (
+                            <Outlet />
+                          )}
+                        </div>
+                      </PageContainerInner>
+                    </Exception>
+                  </Flex>
+                  {showAssistant && (
+                    <Assistant actionContainer={assistantActionContainer} />
+                  )}
+                </Flex>
+              </Flex>
               {NoResourceModal}
               {contextHolder}
             </ProLayout>

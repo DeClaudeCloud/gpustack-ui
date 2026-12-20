@@ -1,4 +1,3 @@
-import type { StatusType } from '@/config/types';
 import { ApiOutlined, ExperimentOutlined } from '@ant-design/icons';
 import { IconFont, StatusTag } from '@gpustack/core-ui';
 import { useIntl } from '@umijs/max';
@@ -7,15 +6,11 @@ import { useEffect, useRef, useState } from 'react';
 import ModelTag from '../../../_components/model-tag';
 import useOpenPlayground from '../../../model-routes/hooks/use-open-playground';
 import APIAccessInfoModal from '../../components/api-access-info';
-import {
-  isModelServable,
-  modelCategoriesMap,
-  ModelStateLabelMap,
-  ModelStateMap
-} from '../../config';
-import type { ListItem } from '../../config/types';
+import { isModelServable, modelCategoriesMap } from '../../config';
+import type { ListItem, ModelInstanceListItem } from '../../config/types';
 import { useBenchmarkTargetInstance } from '../../hooks/use-run-benchmark';
 import useViewAPIInfo from '../../hooks/use-view-api-info';
+import { getDeploymentStatus } from '../../utils/deployment-status';
 import type { ModelResourceMetrics } from '../config/types';
 import useDetailHeaderMetadata from '../hooks/use-detail-header-metadata';
 import type { DeploymentMetadata } from '../services/deployment-metadata';
@@ -24,6 +19,7 @@ import ViewDeploymentYaml from './view-deployment-yaml';
 
 interface DetailHeaderProps {
   model: ListItem;
+  instances?: ModelInstanceListItem[] | null;
   tenant: string;
   deploymentMetadata: DeploymentMetadata | null;
   resources: ModelResourceMetrics | null;
@@ -32,6 +28,7 @@ interface DetailHeaderProps {
 
 const DetailHeader = ({
   model,
+  instances,
   tenant,
   deploymentMetadata,
   resources,
@@ -51,6 +48,7 @@ const DetailHeader = ({
   const openedRoute = useRef<string | null>(null);
   const t = (key: string) =>
     intl.formatMessage({ id: `modelMonitoring.${key}` });
+  const deploymentStatus = getDeploymentStatus(model, intl, { instances });
   const canAccess =
     isCurrent() && isModelServable(model) && !!metadata.data?.target;
   const canBenchmark =
@@ -76,15 +74,26 @@ const DetailHeader = ({
       if (!isCurrent() || !isModelServable(current) || !verified?.target)
         return;
       const route = {
+        id: verified.target.route_id,
         name: verified.target.route_name,
-        categories: current.categories || [],
-        owner_principal_id: current.owner_principal_id
+        categories: verified.target.categories?.length
+          ? verified.target.categories
+          : current.categories || [],
+        owner_principal_id:
+          verified.target.owner_principal_id ?? current.owner_principal_id,
+        generic_proxy: verified.target.generic_proxy ?? current.generic_proxy
       };
       if (action === 'playground') {
         handleOpenPlayGround(route);
       } else {
         openedRoute.current = `${verified.target.route_id}:${verified.target.route_name}`;
-        openViewAPIInfo({ ...current, name: generateModelName(route) });
+        openViewAPIInfo({
+          ...current,
+          id: route.id,
+          generic_proxy: route.generic_proxy,
+          categories: route.categories,
+          name: generateModelName(route)
+        });
       }
     } finally {
       if (isCurrent()) setPending(null);
@@ -111,21 +120,7 @@ const DetailHeader = ({
             {model.name}
           </Typography.Title>
           <ModelTag categoryKey={model.categories?.[0] || ''} />
-          <StatusTag
-            statusValue={{
-              status:
-                (ModelStateMap as Record<string, StatusType>)[
-                  model.state || ''
-                ] || 'inactive',
-              text: intl.formatMessage({
-                id:
-                  (ModelStateLabelMap as Record<string, string>)[
-                    model.state || ''
-                  ] || 'modelMonitoring.unknown'
-              }),
-              message: model.state_message || undefined
-            }}
-          />
+          <StatusTag statusValue={deploymentStatus} />
         </Flex>
         <Flex
           role="group"
@@ -183,6 +178,7 @@ const DetailHeader = ({
       </Flex>
       <DeploymentSummary
         model={model}
+        deploymentStatus={deploymentStatus}
         headerMetadata={metadata}
         deploymentMetadata={deploymentMetadata}
         resources={resources}
