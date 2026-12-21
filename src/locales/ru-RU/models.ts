@@ -1,4 +1,5 @@
 export default {
+  'models.filter.workersLoadFailed': 'Не удалось загрузить воркеры.',
   'models.table.loadFailed': 'Не удалось загрузить развертывания.',
   'models.table.resourcesLoadFailed':
     'Не удалось загрузить кластеры или воркеры.',
@@ -524,6 +525,8 @@ export default {
     'При смене бэкенда параметры, пользовательский образ и команда запуска сбрасываются. Переменные окружения будут очищены или заменены значениями нового бэкенда по умолчанию.',
   'models.form.backend': 'Бэкенд',
   'models.form.backend_parameters': 'Параметры бэкенда',
+  'models.form.backend_parameters.priorityScheduling.tips':
+    'Включает планирование по приоритету в движке. При включённом «Включить приоритет запросов» GPUStack сам запускает движок с ним; политика, заданная здесь, используется вместо этого.',
   'models.instance.params.configured': 'Задано пользователем',
   'models.instance.params.autoInjected': 'Автовнедрённые параметры',
   'models.search.gguf.tips':
@@ -612,6 +615,17 @@ export default {
     'Вставьте несколько строк текста, где каждая строка содержит пару ключ-значение. Ключ и значение разделяются знаком равенства (=), а разные пары — символами новой строки.',
   'models.form.files': 'Файлы',
   'models.table.status': 'Статус',
+  'models.form.validationPolicyUnavailable':
+    'Не удалось загрузить политику проверки совместимости движка.',
+  'models.form.skipEngineValidation':
+    'Пропустить проверку совместимости движка',
+  'models.form.skipEngineValidation.tips':
+    'Проблемы совместимости движка отображаются как предупреждения. Ограничения ресурсов и платформы сохраняются. Движок может не запуститься.',
+  'models.form.roles.inheritModel': 'Наследовать настройку модели',
+  'models.engineValidation.warning': 'Предупреждение о совместимости движка',
+  'models.form.deployAnyway': 'Всё равно развернуть',
+  'models.form.evaluationBlocked':
+    'Не удаётся развернуть эту конфигурацию. Проверьте параметры модели и доступные ресурсы.',
   'models.form.submit.anyway': 'Отправить в любом случае',
   'models.form.evaluating': 'Анализ совместимости модели',
   'models.form.incompatible': 'Обнаружена несовместимость',
@@ -621,6 +635,9 @@ export default {
   'models.form.restart.onerror': 'Автоперезапуск при ошибке',
   'models.form.restart.onerror.tips':
     'При возникновении ошибки система автоматически попытается перезапуститься.',
+  'models.form.requestPriorityMode': 'Включить приоритет запросов',
+  'models.form.requestPriorityMode.tips':
+    'Запускать каждый движок vLLM / SGLang развёртывания с приоритетным планированием, чтобы шлюз планировал запросы по классу приоритета вызывающей стороны. Изменение на действующем развёртывании перезапускает его экземпляры. Требуется vLLM 0.9.2+ или SGLang 0.5.3+; движок более ранней версии запускается без приоритетного планирования, и запросы идут без приоритета.',
   'models.form.check.params': 'Проверка конфигурации...',
   'models.form.check.pdResourceEstimate': 'Оценка ресурсов',
   'models.form.check.passed': 'Проверка совместимости пройдена',

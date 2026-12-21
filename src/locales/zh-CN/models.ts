@@ -1,4 +1,5 @@
 export default {
+  'models.filter.workersLoadFailed': 'Worker 加载失败。',
   'models.table.loadFailed': '无法加载部署列表。',
   'models.table.resourcesLoadFailed': '无法加载部分集群或 Worker 信息。',
   'models.table.resourcesForbidden': '你无权查看部分集群或 Worker 信息。',
@@ -501,6 +502,8 @@ export default {
     '更换推理后端会重置后端参数、自定义镜像和运行命令。环境变量将被清空或替换为新后端的默认值。',
   'models.form.backend': '后端',
   'models.form.backend_parameters': '后端参数',
+  'models.form.backend_parameters.priorityScheduling.tips':
+    '在引擎中开启优先级调度。开启「启用请求优先级」后，GPUStack 会自行让引擎以优先级调度启动；这里写了调度策略，则以这里的为准。',
   'models.instance.params.configured': '用户配置',
   'models.instance.params.autoInjected': '自动注入参数',
   'models.search.gguf.tips':
@@ -585,6 +588,14 @@ export default {
     '粘贴多行文本，每行包含一个键值对，键和值之间用 = 号分隔，不同的键值对之间用换行符分隔。',
   'models.form.files': '个文件',
   'models.table.status': '状态',
+  'models.form.validationPolicyUnavailable': '无法加载引擎兼容性检查策略。',
+  'models.form.skipEngineValidation': '跳过引擎兼容性检查',
+  'models.form.skipEngineValidation.tips':
+    '命中的引擎兼容性规则将显示为警告。资源和平台限制仍然生效，引擎可能无法启动。',
+  'models.form.roles.inheritModel': '继承模型设置',
+  'models.engineValidation.warning': '引擎兼容性警告',
+  'models.form.deployAnyway': '仍然部署',
+  'models.form.evaluationBlocked': '无法部署此配置，请检查模型参数和可用资源。',
   'models.form.submit.anyway': '仍然提交',
   'models.form.evaluating': '评估模型兼容性中...',
   'models.form.incompatible': '检测到不兼容',
@@ -593,6 +604,9 @@ export default {
     '当推理服务自身实现了 Anthropic Messages API（如较新版本的 vLLM）时开启，/v1/messages 请求将被原样转发。保持关闭时 /v1/messages 仍然可用，但会先转换为 /v1/chat/completions。',
   'models.form.restart.onerror': '错误时重启',
   'models.form.restart.onerror.tips': '当发生错误时，将自动尝试恢复。',
+  'models.form.requestPriorityMode': '启用请求优先级',
+  'models.form.requestPriorityMode.tips':
+    '为部署的每个 vLLM / SGLang 引擎开启优先级调度，并由网关按调用方的优先级档位调度请求。在运行中的部署上修改会重启其实例。需要 vLLM 0.9.2+ 或 SGLang 0.5.3+；更早版本的引擎不会开启优先级调度，请求也不带优先级。',
   'models.form.check.params': '正在校验配置...',
   'models.form.check.pdResourceEstimate': '资源估算',
   'models.form.check.passed': '兼容性检查通过',

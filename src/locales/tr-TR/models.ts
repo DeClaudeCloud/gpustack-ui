@@ -1,4 +1,5 @@
 export default {
+  'models.filter.workersLoadFailed': 'Çalışanlar yüklenemedi.',
   'models.table.loadFailed': 'Dağıtımlar yüklenemedi.',
   'models.table.resourcesLoadFailed': 'Kümeler veya çalışanlar yüklenemedi.',
   'models.table.resourcesForbidden':
@@ -521,6 +522,8 @@ export default {
     'Arka uç değiştirildiğinde parametreler, özel imaj ve başlatma komutu sıfırlanır. Ortam değişkenleri temizlenir veya yeni arka ucun varsayılan değerleriyle değiştirilir.',
   'models.form.backend': 'Altyapı',
   'models.form.backend_parameters': 'Altyapı Parametreleri',
+  'models.form.backend_parameters.priorityScheduling.tips':
+    'Motorda öncelikli zamanlamayı açar. «İstek Önceliğini Etkinle» açıkken GPUStack motoru kendisi bu modda başlatır; buraya yazılan politika yerine kullanılır.',
   'models.instance.params.configured': 'Kullanıcı Tarafından Yapılandırıldı',
   'models.instance.params.autoInjected': 'Otomatik Enjekte Edilen Parametreler',
   'models.search.gguf.tips':
@@ -609,6 +612,16 @@ export default {
     'Birden fazla satır metin yapıştırın, her satırda bir anahtar-değer çifti olmalıdır. Anahtar ve değer = işareti ile ayrılır, farklı anahtar-değer çiftleri satır sonları ile ayrılır.',
   'models.form.files': 'dosyalar',
   'models.table.status': 'Durum',
+  'models.form.validationPolicyUnavailable':
+    'Motor uyumluluk denetimi ilkesi yüklenemedi.',
+  'models.form.skipEngineValidation': 'Motor uyumluluk denetimlerini atla',
+  'models.form.skipEngineValidation.tips':
+    'Motor uyumluluk sorunları uyarı olarak gösterilir. Kaynak ve platform sınırları geçerliliğini korur. Motor başlatılamayabilir.',
+  'models.form.roles.inheritModel': 'Model ayarını devral',
+  'models.engineValidation.warning': 'Motor uyumluluk uyarısı',
+  'models.form.deployAnyway': 'Yine de dağıt',
+  'models.form.evaluationBlocked':
+    'Bu yapılandırma dağıtılamıyor. Model parametrelerini ve kullanılabilir kaynakları kontrol edin.',
   'models.form.submit.anyway': 'Yine de Gönder',
   'models.form.evaluating': 'Model Uyumluluğu Değerlendiriliyor',
   'models.form.incompatible': 'Uyumsuzluk Tespit Edildi',
@@ -618,6 +631,9 @@ export default {
   'models.form.restart.onerror': 'Hata Durumunda Otomatik Yeniden Başlat',
   'models.form.restart.onerror.tips':
     'Hata oluştuğunda otomatik olarak yeniden başlatmayı dener.',
+  'models.form.requestPriorityMode': 'İstek Önceliğini Etkinleştir',
+  'models.form.requestPriorityMode.tips':
+    'Dağıtımın her vLLM / SGLang motorunu öncelik planlaması açık olarak başlat ve ağ geçidinin istekleri çağıranın öncelik sınıfına göre planlamasını sağla. Çalışan bir dağıtımda değiştirmek örneklerini yeniden başlatır. vLLM 0.9.2+ veya SGLang 0.5.3+ gerekir; daha eski bir motor öncelik planlaması olmadan başlar ve istekler öncelik taşımaz.',
   'models.form.check.params': 'Yapılandırma kontrol ediliyor...',
   'models.form.check.pdResourceEstimate': 'Kaynak Tahmini',
   'models.form.check.passed': 'Uyumluluk Kontrolü Başarılı',

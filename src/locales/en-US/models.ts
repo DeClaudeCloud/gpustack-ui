@@ -1,4 +1,5 @@
 export default {
+  'models.filter.workersLoadFailed': 'Could not load workers.',
   'models.table.loadFailed': 'Could not load deployments.',
   'models.table.resourcesLoadFailed': 'Could not load clusters or workers.',
   'models.table.resourcesForbidden':
@@ -514,6 +515,8 @@ export default {
     'Changing the inference backend resets backend parameters and custom image or command settings. Environment variables will be cleared or replaced with the new backend defaults.',
   'models.form.backend': 'Backend',
   'models.form.backend_parameters': 'Backend Parameters',
+  'models.form.backend_parameters.priorityScheduling.tips':
+    'Turns priority scheduling on in the engine. With Enable Request Priority on, GPUStack starts the engine on it itself; a policy written here is the one the engine is started on instead.',
   'models.instance.params.configured': 'User Configured',
   'models.instance.params.autoInjected': 'Auto-injected Parameters',
   'models.search.gguf.tips':
@@ -601,6 +604,16 @@ export default {
     'Paste multiple lines of text, with each line containing a key-value pair. The key and value are separated by an = sign, and different key-value pairs are separated by newline characters.',
   'models.form.files': 'files',
   'models.table.status': 'Status',
+  'models.form.validationPolicyUnavailable':
+    'Could not load the engine validation policy.',
+  'models.form.skipEngineValidation': 'Skip engine compatibility checks',
+  'models.form.skipEngineValidation.tips':
+    'Engine compatibility issues appear as warnings. Resource and platform limits still apply, and the engine may fail to start.',
+  'models.form.roles.inheritModel': 'Inherit model setting',
+  'models.engineValidation.warning': 'Engine compatibility warning',
+  'models.form.deployAnyway': 'Deploy anyway',
+  'models.form.evaluationBlocked':
+    'Cannot deploy this configuration. Check the model parameters and available resources.',
   'models.form.submit.anyway': 'Submit Anyway',
   'models.form.evaluating': 'Evaluating Model Compatibility',
   'models.form.incompatible': 'Incompatibility Detected',
@@ -610,6 +623,9 @@ export default {
   'models.form.restart.onerror': 'Auto-Restart On Error',
   'models.form.restart.onerror.tips':
     'When an error occurs, it will automatically attempt to restart.',
+  'models.form.requestPriorityMode': 'Enable Request Priority',
+  'models.form.requestPriorityMode.tips':
+    "Start every vLLM / SGLang engine of the deployment on priority scheduling, and have the gateway schedule requests by the caller's priority class. Changing it on a running deployment restarts its instances. Needs vLLM 0.9.2+ or SGLang 0.5.3+; an older engine is started without priority scheduling and requests carry no priority.",
   'models.form.check.params': 'Checking configuration...',
   'models.form.check.pdResourceEstimate': 'Resource Estimation',
   'models.form.check.passed': 'Compatibility Check Passed',
