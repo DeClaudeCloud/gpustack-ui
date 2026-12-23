@@ -59,6 +59,11 @@ import useQueryBackends from '../hooks/use-query-backends';
 import { knownCacheService } from '../services/use-query-cache-services';
 import { useQueryContextLength } from '../services/use-query-context-length';
 import { derivesNativeAnthropicApi, generateGPUIds } from '../utils';
+import {
+  isBackendDefinitionMissing,
+  resolveBackendEngine,
+  supportsEnginePerformance
+} from '../utils/backend-engine';
 import { getDeploymentFormReplicas } from '../utils/deployment-lifecycle';
 import type { EvaluationChangeOptions } from '../utils/model-evaluation';
 import { SKIP_MODEL_EVALUATION_ENV } from '../utils/model-evaluation';
@@ -79,6 +84,7 @@ import {
 import AdvanceConfig from './advance-config';
 import type { BackendSwitchBaseline } from './backend-switch-confirm';
 import BasicForm from './basic';
+import { findBackendOption } from './find-backend-option';
 import { normalizeLoraAdapter } from './lora-form-values';
 import PDDeploymentPreview, {
   type PDPlanReview
@@ -98,12 +104,18 @@ import { getScalingSchedulePayload } from './scaling-schedule';
 import ScheduleTypeForm from './schedule-type';
 import ScheduledScalingForm from './scheduled-scaling';
 import { useRuntimeChoiceMode } from './use-runtime-choice-mode';
+import { normalizeVolumeMountsForPayload } from './volume-mounts-utils';
 
 const baseRequiredFields = ['name', 'source'];
 
 const pdRequiredFields = ['disaggregation', 'roles'];
 
-const advancedRequiredFields = ['backend', 'image_name', 'run_command'];
+const advancedRequiredFields = [
+  'backend',
+  'image_name',
+  'run_command',
+  'volume_mounts'
+];
 
 const scheduleRequiredFields = [
   'gpu_selector',
@@ -305,8 +317,12 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
    * see what they have and turn it off themselves.
    */
   const backend = Form.useWatch('backend', form) ?? initialValues?.backend;
+  const engine = resolveBackendEngine(
+    backend,
+    findBackendOption(flatBackendOptions, backend)
+  );
   const pdEligible =
-    PD_ELIGIBLE_BACKENDS.includes(backend as string) || pdEffects.enabled;
+    PD_ELIGIBLE_BACKENDS.includes(engine ?? '') || pdEffects.enabled;
 
   /**
    * What the model-level fields held before PD cleared them.
@@ -588,31 +604,6 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
     };
   };
 
-  // `option` is absent when the backend was picked for the user rather than
-  // from the dropdown: local-path-source forces one on a .gguf path and looks
-  // it up in the loaded options, which come up empty for a cluster that does
-  // not offer it. Absent reads as not-built-in throughout, which is the safe
-  // answer for every switch below.
-  const updateKVCacheConfig = (backend: string, option?: BackendOption) => {
-    if (
-      !option?.isBuiltIn ||
-      ![backendOptionsMap.SGLang, backendOptionsMap.vllm].includes(backend)
-    ) {
-      return {
-        extended_kv_cache: {
-          enabled: false
-        },
-        speculative_config: {
-          enabled: false
-        }
-      };
-    }
-    // both vLLM and SGLang attach to shared cache services; a saved
-    // shared selection survives switching between them (availability is
-    // re-checked by the KV cache form's own options sync)
-    return {};
-  };
-
   const handleBackendChange = async (
     val: string,
     option?: BackendOption,
@@ -633,7 +624,13 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
       nextDefaults
     ).map((engine) => engine.backend);
     const clearPD = !(engineBackends.length ? engineBackends : [val]).every(
-      (engineBackend) => PD_ELIGIBLE_BACKENDS.includes(engineBackend)
+      (name) =>
+        PD_ELIGIBLE_BACKENDS.includes(
+          resolveBackendEngine(
+            name,
+            name === val ? option : findBackendOption(flatBackendOptions, name)
+          ) ?? ''
+        )
     );
     const keepPD =
       !clearPD &&
@@ -695,7 +692,8 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
       // The same engines the field is shown for and the payload is settled
       // on: an ordinary deployment's own backend, or the engine roles under
       // PD, the router left out.
-      deploymentEngineBackends(nextDefaults, pdEffects.enabled)
+      deploymentEngineBackends(nextDefaults, keepPD),
+      flatBackendOptions
     );
     const requestPriorityModeChosen =
       requestPriorityModeChosenRef.current ||
@@ -719,10 +717,12 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
             priorityFamily
           )
         : defaultRequestPriorityMode(priorityFamily),
-      ...updateKVCacheConfig(val, option),
       ...updateGPUSelector(val)
     });
-
+    if (!supportsEnginePerformance(val, option)) {
+      form.setFieldValue('extended_kv_cache', { enabled: false });
+      form.setFieldValue('speculative_config', { enabled: false });
+    }
     // A recipe applies its complete configuration after switching engines.
     // Only an independent backend selection should request new defaults.
     if (!isCurrent) onBackendChange?.(val);
@@ -749,29 +749,38 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
   // generate the data is available for the backend including the gpu_ids
   const buildPayload = (formdata: FormData) => {
     const data = _.cloneDeep(formdata);
-    // A mode reaches the server only where the deployment's engines can be
-    // saved with it. A role's engine or a model picked from the search list
-    // changes the engines without passing the backend dropdown's handler,
-    // which is the one place that settles the mode as it happens. An engine
-    // that takes none unmounts the field, and the form keeps no unmounted
-    // field: the stored mode is read then, so a deployment switched off the
-    // engines it was on for is sent `OFF` rather than left with a mode the
-    // server would merge back and refuse.
+    // A role edit can change the engines without using the backend dropdown.
+    // Derive the mode from the live engines even when the switch is unmounted.
     const storedMode =
       action === PageAction.EDIT
         ? initialValues?.request_priority_mode
         : undefined;
     const priorityMode = data.request_priority_mode ?? storedMode;
     if (priorityMode) {
-      data.request_priority_mode = requestPriorityModeForFamily(
-        priorityMode,
-        requestPriorityFamily(
-          deploymentEngineBackends(
-            { ...data, roles: form.getFieldValue('roles') },
-            pdEffects.enabled
-          )
-        )
+      const backends = deploymentEngineBackends(
+        { ...data, roles: form.getFieldValue('roles') },
+        pdEffects.enabled
       );
+      const known = backends.filter(
+        (name) => !isBackendDefinitionMissing(name, flatBackendOptions)
+      );
+      const family = requestPriorityFamily(known, flatBackendOptions);
+      const missing = known.length !== backends.length;
+      // A missing row hides the switch too. Preserve an untouched edit unless
+      // the known engines already rule out priority (unsupported or mixed).
+      const keepStoredMode =
+        missing &&
+        storedMode &&
+        realAction !== PageAction.COPY &&
+        !requestPriorityModeChosenRef.current &&
+        (!known.length || family) &&
+        _.isEqual(
+          backends,
+          deploymentEngineBackends(initialValues, initialPDEnabled)
+        );
+      data.request_priority_mode = keepStoredMode
+        ? storedMode
+        : requestPriorityModeForFamily(priorityMode, missing ? null : family);
     }
     if (canUseLocalValidation()) {
       data.scheduler_validation = form.getFieldValue('scheduler_validation');
@@ -860,6 +869,14 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
           normalizeLoraAdapter(entry, basePath)
         );
       }
+    }
+    const storedVolumeMounts = form.getFieldValue('volume_mounts');
+    if ('volume_mounts' in allValues || storedVolumeMounts !== undefined) {
+      allValues.volume_mounts = normalizeVolumeMountsForPayload(
+        'volume_mounts' in allValues
+          ? allValues.volume_mounts
+          : storedVolumeMounts
+      );
     }
     allValues.scaling_schedule = getScalingSchedulePayload(
       allValues.scaling_schedule,

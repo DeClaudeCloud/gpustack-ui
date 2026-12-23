@@ -730,15 +730,14 @@ export default {
   'models.mymodels.status.degrade': '準備未完了',
   'models.mymodels.status.active': '準備完了',
   'models.form.kvCache.tips':
-    '拡張 KV キャッシュと投機的デコードは、内蔵バックエンド（vLLM / SGLang）でのみ利用できます。有効にするにはバックエンドを切り替えてください。',
-  'models.form.kvCache.tips2':
-    '内蔵推論バックエンド（vLLM または SGLang）を使用する場合のみ対応しています。',
+    '拡張 KV キャッシュと投機的デコードには vLLM または SGLang エンジンが必要です。互換性のあるバックエンドを選択してください。',
+  'models.form.kvCache.tips2': 'vLLM または SGLang エンジンが必要です。',
   'models.form.kvCache.backend': 'キャッシュバックエンド',
   'models.form.kvCache.local': 'プロセス内キャッシュ',
   'models.form.kvCache.service.tips':
     '同じクラスターにあり、選択したバックエンドと互換性のあるキャッシュサービスのみを表示します。',
-  'models.form.kvCache.shared.builtinBackends':
-    'キャッシュサービスは、内蔵の vLLM および SGLang バックエンドでのみ利用できます。',
+  'models.form.kvCache.shared.compatibleBackends':
+    'キャッシュサービスには vLLM または SGLang エンジンが必要です。',
   'models.kvCache.degraded.tips':
     'このインスタンスでは共有 KV キャッシュが有効になっていません',
   'models.kvCache.endpointDead.tips':
@@ -893,6 +892,20 @@ export default {
   'models.instance.startHistory': '実行履歴',
   'models.instance.startHistory.tips':
     '直近のエラーによる再起動前の実行ログを表示します。',
+  'models.instance.logs.waiting': 'ログの生成を待っています…',
+  'models.instance.logs.waitTimeout':
+    'ログの待機がタイムアウトしました。再試行してください。',
+  'models.instance.logs.workerUnreachable': 'Worker に接続できません。',
+  'models.instance.logs.workerTimeout':
+    'Worker へのリクエストがタイムアウトしました。',
+  'models.instance.logs.historyUnavailable':
+    '選択した実行のログは利用できなくなりました。',
+  'models.instance.logs.historyChanged':
+    'インスタンスが再起動したため、この Worker では選択した過去のログを引き続き読み込めません。',
+  'models.instance.logs.emptySnapshot':
+    'この実行ではログが出力されませんでした。',
+  'models.instance.logs.requestFailed':
+    'インスタンスのログを読み込めませんでした。',
   'models.instance.logs.downloading': 'ダウンロード中… {size}',
   'models.instance.logs.downloadingPercent': 'ダウンロード中… {percent}%',
   'models.form.lora.label': 'LoRA アダプター',
@@ -1162,5 +1175,42 @@ export default {
     'メンバー再作成後、GPUStack がルーターを再構築します。一時的にサービスが停止し、処理中のリクエストが失敗する場合があります。',
   'models.pd.instance.delete.manual':
     'GPUStack がメンバーを再作成します。ルーターのメンバーアドレスとブートストラップのメタデータを更新し、必要に応じてルーターを再起動してください。',
-  'models.pd.membership.updating': 'ルーターのメンバーを読み込み中'
+  'models.pd.membership.updating': 'ルーターのメンバーを読み込み中',
+  'models.form.volumeMounts': 'ボリュームマウント',
+  'models.form.volumeMounts.tips.k8s':
+    'Kubernetes PVC マウントはワークロード名前空間内の既存 PVC を参照します。',
+  'models.form.volumeMounts.add': 'ボリュームマウントを追加',
+  'models.form.volumeMounts.type': 'マウントタイプ',
+  'models.form.volumeMounts.type.hostPath': 'ホストパス',
+  'models.form.volumeMounts.type.pvc': 'Kubernetes PVC',
+  'models.form.volumeMounts.hostPath': 'ホストパス',
+  'models.form.volumeMounts.hostPath.rootNotAllowed':
+    'ルートパス / はホストパスとして使用できません',
+  'models.form.volumeMounts.claimName': 'PVC 名',
+  'models.form.volumeMounts.claimName.invalid':
+    'PVC 名は有効な DNS-1123 サブドメインである必要があります',
+  'models.form.volumeMounts.subPath': 'サブパス',
+  'models.form.volumeMounts.subPath.invalid':
+    'サブパスは .. を含まない相対パスである必要があります',
+  'models.form.volumeMounts.mountPath': 'コンテナマウントパス',
+  'models.form.volumeMounts.mountPath.duplicate':
+    'コンテナマウントパスは重複できません',
+  'models.form.volumeMounts.mountPath.reserved':
+    'コンテナマウントパスがシステム予約パスと競合しています',
+  'models.form.volumeMounts.path.absolute':
+    'パスは / で始まる絶対パスである必要があります',
+  'models.form.volumeMounts.path.traversal':
+    'パスに親ディレクトリ参照 (..) は含められません',
+  'models.form.volumeMounts.pvc.k8sOnly':
+    'Kubernetes PVC マウントは Kubernetes クラスターでのみサポートされています',
+  'models.form.volumeMounts.readOnly': '読み取り専用',
+  'models.form.volumeMounts.role.tips':
+    'デプロイメントレベルのボリュームマウントを継承するか、ロール固有のマウントリストを定義します。',
+  'models.form.volumeMounts.role.inherit': '継承',
+  'models.form.volumeMounts.role.override': '上書き',
+  'models.form.volumeMounts.role.overrideEmpty': '上書き（なし）',
+  'models.form.volumeMounts.role.inheritingCount':
+    'デプロイメントレベルの {count} 件のボリュームマウントを継承しています。',
+  'models.form.volumeMounts.role.inheritingNone':
+    'デプロイメントレベルのボリュームマウントを継承しています（未設定）。'
 };

@@ -11,11 +11,13 @@ import { RequestPriorityModeValueMap } from '../config';
 import { useFormContext } from '../config/form-context';
 import { FormData } from '../config/types';
 import { backendOptionsMap } from '../constants/backend-parameters';
+import { supportsDistributedInference } from '../utils/backend-engine';
 import { requestPriorityFamily } from '../utils/request-priority';
 import BackendParametersList from './backend-parameters-list';
 import ModelLoraList from './model-lora-list';
 import { deploymentEngineBackends } from './roles/transform';
 import SchedulerValidationField from './scheduler-validation-field';
+import VolumeMountsList from './volume-mounts-list';
 
 const AdvanceConfig = ({
   pdActive,
@@ -43,8 +45,6 @@ const AdvanceConfig = ({
     return flatBackendOptions?.find((item) => item.value === backend);
   }, [backend, flatBackendOptions]);
 
-  console.log('currentBackendOptions', currentBackendOptions);
-
   // Anthropic Messages is a chat surface, so the declaration only means
   // something on a backend that has one. vox-box serves /v1/audio/* and nothing
   // else, which is a fact about what it is rather than about which build is
@@ -64,7 +64,8 @@ const AdvanceConfig = ({
     deploymentEngineBackends(
       { ...form.getFieldsValue(true), backend, roles },
       !!pdActive
-    )
+    ),
+    flatBackendOptions
   );
   // Shown only for an engine the gateway can translate for. Where the
   // engines cannot be saved with the mode, it is not shown: the payload
@@ -121,6 +122,7 @@ const AdvanceConfig = ({
           onDelete={handleDeleteEnvSelector}
         />
       </Form.Item>
+      <VolumeMountsList />
       {!pdActive && <ModelLoraList />}
       {showRequestPriorityMode && (
         // One switch over the two stored values: ticked is ``AUTO``, unticked
@@ -167,7 +169,7 @@ const AdvanceConfig = ({
           ></CheckboxField>
         </Form.Item>
       )}
-      {currentBackendOptions?.isBuiltIn && (
+      {supportsDistributedInference(currentBackendOptions) && (
         <Form.Item<FormData>
           name="distributed_inference_across_workers"
           valuePropName="checked"

@@ -720,15 +720,14 @@ export default {
   'models.mymodels.status.degrade': 'Not Ready',
   'models.mymodels.status.active': 'Ready',
   'models.form.kvCache.tips':
-    'Extended KV cache and speculative decoding are only available with built-in backends (vLLM / SGLang), Please switch the backend to enable them.',
-  'models.form.kvCache.tips2':
-    'Only supported when using built-in inference backends (vLLM or SGLang).',
+    'Extended KV cache and speculative decoding require a vLLM or SGLang engine. Select a compatible backend to enable them.',
+  'models.form.kvCache.tips2': 'Requires a vLLM or SGLang engine.',
   'models.form.kvCache.backend': 'Cache Backend',
   'models.form.kvCache.local': 'In-Process Cache',
   'models.form.kvCache.service.tips':
     'Only cache services in the same cluster and compatible with the selected backend are listed.',
-  'models.form.kvCache.shared.builtinBackends':
-    'Cache Service is only supported with the built-in vLLM and SGLang backends.',
+  'models.form.kvCache.shared.compatibleBackends':
+    'Cache services require a vLLM or SGLang engine.',
   'models.kvCache.degraded.tips':
     'Shared KV cache is not active for this instance',
   'models.kvCache.endpointDead.tips':
@@ -879,6 +878,16 @@ export default {
   'models.instance.startHistory': 'Run History',
   'models.instance.startHistory.tips':
     'Shows logs from the run before the last error-triggered restart.',
+  'models.instance.logs.waiting': 'Waiting for logs…',
+  'models.instance.logs.waitTimeout': 'Timed out waiting for logs. Try again.',
+  'models.instance.logs.workerUnreachable': 'Cannot connect to the Worker.',
+  'models.instance.logs.workerTimeout': 'The Worker request timed out.',
+  'models.instance.logs.historyUnavailable':
+    'Logs for the selected run are no longer available.',
+  'models.instance.logs.historyChanged':
+    'The instance restarted. This Worker cannot continue reading the previously selected run.',
+  'models.instance.logs.emptySnapshot': 'This run produced no log output.',
+  'models.instance.logs.requestFailed': 'Could not load instance logs.',
   'models.instance.logs.downloading': 'Downloading… {size}',
   'models.instance.logs.downloadingPercent': 'Downloading… {percent}%',
   'models.form.lora.label': 'LoRA Adapters',
@@ -1154,5 +1163,42 @@ export default {
     'After recreating the member, GPUStack rebuilds the router. Service may be briefly unavailable and in-flight requests may fail.',
   'models.pd.instance.delete.manual':
     'GPUStack recreates the member. Update your router peer addresses and bootstrap metadata, and restart the router when needed.',
-  'models.pd.membership.updating': 'Loading router members'
+  'models.pd.membership.updating': 'Loading router members',
+  'models.form.volumeMounts': 'Volume Mounts',
+  'models.form.volumeMounts.tips.k8s':
+    'Kubernetes PVC mounts reference an existing PVC in the workload namespace.',
+  'models.form.volumeMounts.add': 'Add Volume Mount',
+  'models.form.volumeMounts.type': 'Mount Type',
+  'models.form.volumeMounts.type.hostPath': 'Host Path',
+  'models.form.volumeMounts.type.pvc': 'Kubernetes PVC',
+  'models.form.volumeMounts.hostPath': 'Host Path',
+  'models.form.volumeMounts.hostPath.rootNotAllowed':
+    'Root path / is not allowed as host path',
+  'models.form.volumeMounts.claimName': 'PVC Name',
+  'models.form.volumeMounts.claimName.invalid':
+    'PVC name must be a valid DNS-1123 subdomain',
+  'models.form.volumeMounts.subPath': 'Sub Path',
+  'models.form.volumeMounts.subPath.invalid':
+    'Sub path must be a relative path without .. segments',
+  'models.form.volumeMounts.mountPath': 'Container Mount Path',
+  'models.form.volumeMounts.mountPath.duplicate':
+    'Container mount path must be unique',
+  'models.form.volumeMounts.mountPath.reserved':
+    'Container mount path conflicts with a reserved system path',
+  'models.form.volumeMounts.path.absolute':
+    'Path must be an absolute path starting with /',
+  'models.form.volumeMounts.path.traversal':
+    'Path cannot contain parent directory traversal (..)',
+  'models.form.volumeMounts.pvc.k8sOnly':
+    'Kubernetes PVC mounts are only supported on Kubernetes clusters',
+  'models.form.volumeMounts.readOnly': 'Read-Only',
+  'models.form.volumeMounts.role.tips':
+    'Inherit deployment-level volume mounts or define a role-specific mount list.',
+  'models.form.volumeMounts.role.inherit': 'Inherit',
+  'models.form.volumeMounts.role.override': 'Override',
+  'models.form.volumeMounts.role.overrideEmpty': 'Overridden (none)',
+  'models.form.volumeMounts.role.inheritingCount':
+    'Inheriting {count} deployment-level volume mount(s).',
+  'models.form.volumeMounts.role.inheritingNone':
+    'Inheriting deployment-level volume mounts (none configured).'
 };

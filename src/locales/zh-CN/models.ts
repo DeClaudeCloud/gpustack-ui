@@ -693,14 +693,14 @@ export default {
   'models.mymodels.status.degrade': '未就绪',
   'models.mymodels.status.active': '可用',
   'models.form.kvCache.tips':
-    '扩展 KV 缓存和推测解码仅在内置后端（vLLM / SGLang）可用，请切换后端以启用。',
-  'models.form.kvCache.tips2': '仅在使用内置推理后端（vLLM 或 SGLang）时支持。',
+    '扩展 KV 缓存和推测解码需要 vLLM 或 SGLang 引擎。请选择兼容的后端。',
+  'models.form.kvCache.tips2': '需要 vLLM 或 SGLang 引擎。',
   'models.form.kvCache.backend': '缓存后端',
   'models.form.kvCache.local': '进程内缓存',
   'models.form.kvCache.service.tips':
     '仅列出与部署位于同一集群且与所选后端兼容的缓存服务。',
-  'models.form.kvCache.shared.builtinBackends':
-    '缓存服务仅支持内置 vLLM 与 SGLang 后端。',
+  'models.form.kvCache.shared.compatibleBackends':
+    '缓存服务需要 vLLM 或 SGLang 引擎。',
   'models.kvCache.degraded.tips': '该实例的共享缓存未生效',
   'models.kvCache.endpointDead.tips':
     '该实例启动时接入的共享缓存当前不可用，重启实例以恢复',
@@ -842,6 +842,15 @@ export default {
   'models.instance.startHistory': '运行记录',
   'models.instance.startHistory.tips':
     '显示上一次因错误自动重启之前的那次运行的日志。',
+  'models.instance.logs.waiting': '正在等待日志生成…',
+  'models.instance.logs.waitTimeout': '等待日志超时，请重试。',
+  'models.instance.logs.workerUnreachable': '无法连接到 Worker。',
+  'models.instance.logs.workerTimeout': '请求 Worker 超时。',
+  'models.instance.logs.historyUnavailable': '所选历史轮次的日志已不可用。',
+  'models.instance.logs.historyChanged':
+    '实例已重启，当前 Worker 无法继续读取原先选定的历史日志。',
+  'models.instance.logs.emptySnapshot': '此次运行没有日志输出。',
+  'models.instance.logs.requestFailed': '无法读取实例日志。',
   'models.instance.logs.downloading': '正在下载… {size}',
   'models.instance.logs.downloadingPercent': '正在下载… {percent}%',
   'models.form.lora.label': 'LoRA 适配器',
@@ -1100,5 +1109,38 @@ export default {
     '补建成员后，GPUStack 会重建 Router；期间服务可能短暂不可用，正在处理的请求可能中断。',
   'models.pd.instance.delete.manual':
     'GPUStack 会补建成员。请同步更新你维护的 Router 的成员地址和 bootstrap 信息，必要时重启 Router。',
-  'models.pd.membership.updating': '正在加载 Router 成员'
+  'models.pd.membership.updating': '正在加载 Router 成员',
+  'models.form.volumeMounts': '卷挂载',
+  'models.form.volumeMounts.tips.k8s':
+    'Kubernetes PVC 挂载需引用工作负载命名空间下已存在的 PVC。',
+  'models.form.volumeMounts.add': '添加卷挂载',
+  'models.form.volumeMounts.type': '挂载类型',
+  'models.form.volumeMounts.type.hostPath': '宿主机路径',
+  'models.form.volumeMounts.type.pvc': 'Kubernetes PVC',
+  'models.form.volumeMounts.hostPath': '宿主机路径',
+  'models.form.volumeMounts.hostPath.rootNotAllowed':
+    '不能将根目录 / 作为宿主机挂载路径',
+  'models.form.volumeMounts.claimName': 'PVC 名称',
+  'models.form.volumeMounts.claimName.invalid':
+    'PVC 名称必须符合 DNS-1123 规范',
+  'models.form.volumeMounts.subPath': '子路径',
+  'models.form.volumeMounts.subPath.invalid':
+    '子路径必须为相对路径且不能包含 ..',
+  'models.form.volumeMounts.mountPath': '容器挂载路径',
+  'models.form.volumeMounts.mountPath.duplicate': '容器挂载路径不能重复',
+  'models.form.volumeMounts.mountPath.reserved':
+    '容器挂载路径与系统保留目录冲突',
+  'models.form.volumeMounts.path.absolute': '路径必须是以 / 开头的绝对路径',
+  'models.form.volumeMounts.path.traversal': '路径不能包含上级目录引用（..）',
+  'models.form.volumeMounts.pvc.k8sOnly': '仅 Kubernetes 集群支持挂载 PVC',
+  'models.form.volumeMounts.readOnly': '只读挂载',
+  'models.form.volumeMounts.role.tips':
+    '默认继承部署级卷挂载，也可为该角色单独覆盖挂载列表。',
+  'models.form.volumeMounts.role.inherit': '继承',
+  'models.form.volumeMounts.role.override': '覆盖',
+  'models.form.volumeMounts.role.overrideEmpty': '已覆盖为空',
+  'models.form.volumeMounts.role.inheritingCount':
+    '当前继承部署级的 {count} 项卷挂载。',
+  'models.form.volumeMounts.role.inheritingNone':
+    '当前继承部署级卷挂载（暂未配置）。'
 };
