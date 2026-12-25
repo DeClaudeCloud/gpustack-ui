@@ -1,5 +1,6 @@
 import ascendLogo from '@/assets/logo/ascend.png';
 import CambriconPNG from '@/assets/logo/cambricon.png';
+import denglinLogo from '@/assets/logo/denglin.png';
 import hyponPNG from '@/assets/logo/hygon.png';
 import iluvatarWEBP from '@/assets/logo/Iluvatar.png';
 import intelLogo from '@/assets/logo/intel.png';
@@ -105,6 +106,7 @@ const ProviderImage = ({ src, height }: { src: string; height?: number }) => {
       src={src}
       style={{
         height: height || 20,
+        maxWidth: '100%',
         objectFit: 'contain'
       }}
     />
@@ -190,6 +192,21 @@ export const useSupportedGPUList = () => {
       icon: <ProviderImage src={hyponPNG} height={18} />
     },
     {
+      label: intl.formatMessage({ id: 'vendor.thead' }),
+      hiddenTitle: true,
+      value: GPUDriverMap.THEAD,
+      key: GPUDriverMap.THEAD,
+      locale: false,
+      link: 'installation/requirements/#t-head-ppu',
+      notes: AddWorkerDockerNotes[GPUDriverMap.THEAD],
+      icon: (
+        <ProviderImage
+          src={intl?.locale === 'zh-CN' ? theadLogoZH : theadLogoEN}
+          height={22}
+        />
+      )
+    },
+    {
       label: intl.formatMessage({ id: 'vendor.metax' }),
       hiddenTitle: true,
       value: GPUDriverMap.METAX,
@@ -233,22 +250,6 @@ export const useSupportedGPUList = () => {
       icon: <ProviderImage src={CambriconPNG} height={24} />
     },
     {
-      label: `${intl.formatMessage({ id: 'vendor.thead' })} `,
-      hiddenTitle: true,
-      extra: intl.formatMessage({ id: 'common.tag.experimental' }),
-      value: GPUDriverMap.THEAD,
-      key: GPUDriverMap.THEAD,
-      locale: false,
-      link: 'installation/requirements/#t-head-ppu',
-      notes: AddWorkerDockerNotes[GPUDriverMap.THEAD],
-      icon: (
-        <ProviderImage
-          src={intl?.locale === 'zh-CN' ? theadLogoZH : theadLogoEN}
-          height={22}
-        />
-      )
-    },
-    {
       label: intl.formatMessage({ id: 'vendor.intel' }),
       hiddenTitle: true,
       extra: intl.formatMessage({ id: 'common.tag.experimental' }),
@@ -258,6 +259,17 @@ export const useSupportedGPUList = () => {
       notes: AddWorkerDockerNotes[GPUDriverMap.INTEL],
       link: 'installation/requirements/#intel-gpu',
       icon: <ProviderImage src={intelLogo} height={24} />
+    },
+    {
+      label: intl.formatMessage({ id: 'vendor.denglin' }),
+      hiddenTitle: true,
+      extra: intl.formatMessage({ id: 'common.tag.experimental' }),
+      value: GPUDriverMap.DENGLIN,
+      key: GPUDriverMap.DENGLIN,
+      locale: false,
+      notes: AddWorkerDockerNotes[GPUDriverMap.DENGLIN],
+      link: 'installation/requirements/#denglin-gpu',
+      icon: <ProviderImage src={denglinLogo} height={18} />
     }
   ].map((item) => ({
     ...item,
